@@ -6,7 +6,7 @@ const st = { modoAssunto: false, tipo: '', conf: '', imagem: null, resultado: nu
 function irPara(aba, manterRevisao) {
   $$('.abas button').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === aba));
   $$('.aba').forEach((s) => s.classList.toggle('ativa', s.id === 'aba-' + aba));
-  if (aba === 'painel' && !manterRevisao) { $('#revisao').hidden = true; $('#dash').hidden = false; mostrarPainel(); }
+  if (aba === 'painel' && !manterRevisao) { $('#revisao').hidden = true; $('#dash').hidden = false; carregarPainel(false); }
   if (aba === 'config') mostrarConfig();
 }
 $$('.abas button').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.aba)));
@@ -194,7 +194,7 @@ async function gravar() {
     // reincidência: assunto que já tinha erros antigos
     const antes = lista.filter((x) => x.id !== e.id && x.tag === e.tag && x.data < e.data).length;
     if (cfgPlanilha().usar) mostrarStatus('Gravado neste aparelho. Enviando para a planilha…', 'info');
-    const plan = await sincronizarPlanilha();
+    const plan = await sincronizarPlanilha(); cachePainel = null;
     mostrarStatus(`Erro nº ${lista.length} gravado.` + (a ? ' ' + textoEntrega(a) : '') + plan + (antes ? ` Atenção: você já tinha ${plural(antes, 'erro', 'erros')} em "${separarAssunto(e.assunto).principal}".` : ''), (a && a.modo === 'fila') || /ficou guardada|ficaram guardadas/.test(plan) ? 'aviso' : 'ok');
     toast('Gravado.'); limparQuestao(); atualizarFila(); atualizarContadorRev();
     if (antes && montarFila(e.tag).length && confirm(`Você já errou ${plural(antes, 'vez', 'vezes')} neste assunto. Fazer uma revisão rápida dos erros antigos dele agora?`)) abrirRevisao(e.tag);
@@ -395,6 +395,7 @@ $('#apagarTudo').addEventListener('click', () => {
 });
 
 // ---------- painel: eventos ----------
+$('#atualizarPainel').addEventListener('click', () => carregarPainel(true));
 $$('#periodos button').forEach((b) => b.addEventListener('click', () => { periodo = +b.dataset.d; mostrarPainel(); }));
 $('#revisarAgora').addEventListener('click', () => abrirRevisao(null));
 $('#sairRev').addEventListener('click', fecharRevisao);

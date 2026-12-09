@@ -161,3 +161,6 @@ summary { cursor: pointer; color: var(--cinza); }
   .periodos button { flex: 1; padding: 9px 4px; }
   .barra { grid-template-columns: 1fr 70px 30px; margin-left: 4px; }
 }
+
+.info-painel { margin-left: 12px; }
+@media (max-width: 600px) { .info-painel { display: block; margin: 8px 0 0; } }

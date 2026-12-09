@@ -65,3 +65,41 @@ async function enviarSoNoAparelho() {
   }
   return { enviar, ja, lista: l };
 }
+
+// ---------- Painel lendo a planilha (quando ela está conectada) ----------
+let cachePainel = null;   // { linhas, hora } ou { erro }
+function planilhaConectada() { const p = cfgPlanilha(); return !!(p.usar && p.url && p.token); }
+function chavePainel(e) { return [lerDataBR(e.data) || e.data || '', chaveTexto(e.assunto), e.tipo_erro || '', String(+e.confianca || '')].join('|'); }
+async function carregarPainel(forcar) {
+  if (planilhaConectada() && (forcar || !cachePainel)) {
+    $('#infoPainel').textContent = 'Lendo a planilha…'; $('#atualizarPainel').disabled = true;
+    try {
+      const j = await chamarPlanilha({ listar: true });
+      // junta com o que está neste aparelho: revisões, resposta certa e o que ainda não subiu para a planilha
+      const locais = new Map(); for (const e of erros()) if (!locais.has(chavePainel(e))) locais.set(chavePainel(e), e);
+      const usados = new Set();
+      const linhas = (j.linhas || []).map((x, i) => {
+        const e = { id: 'p' + i, data: lerDataBR(x.data), disciplina: x.disciplina || '', assunto: x.assunto || '', tipo_erro: x.tipo_erro || '', confianca: +x.confianca || 0, tag: normalizarTag(x.tag), virou_flashcard: x.virou_flashcard || '' };
+        const loc = locais.get(chavePainel(e)); if (loc) { usados.add(loc.id); e.rev = loc.rev; e.resposta = loc.resposta; e.idLocal = loc.id; }
+        return e;
+      });
+      const pend = erros().filter((e) => e.planilha === 'pendente' && !usados.has(e.id));
+      cachePainel = { linhas: linhas.concat(pend), lidas: linhas.length, pend: pend.length, hora: new Date() };
+    } catch (e) { cachePainel = { erro: e.message }; }
+    $('#atualizarPainel').disabled = false;
+  }
+  mostrarPainel();
+}
+// lista que o Painel usa: a planilha (se conectada e lida) ou os erros deste aparelho
+function fontePainel() {
+  const info = $('#infoPainel');
+  if (!planilhaConectada()) { info.textContent = `${plural(erros().length, 'erro guardado', 'erros guardados')} neste aparelho.`; $('#atualizarPainel').hidden = true; return erros(); }
+  $('#atualizarPainel').hidden = false;
+  if (!cachePainel || cachePainel.erro) {
+    info.innerHTML = `<span style="color:var(--vermelho)">Não consegui ler a planilha${cachePainel ? ': ' + esc(cachePainel.erro.replace(/\.$/, '')) : ''}.</span> Mostrando os erros deste aparelho.`;
+    return erros();
+  }
+  info.textContent = `${plural(cachePainel.lidas, 'erro lido', 'erros lidos')} da planilha às ${cachePainel.hora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` +
+    (cachePainel.pend ? ` + ${cachePainel.pend} ainda não enviado${cachePainel.pend === 1 ? '' : 's'} deste aparelho.` : '.');
+  return cachePainel.linhas;
+}

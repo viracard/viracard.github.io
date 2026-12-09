@@ -78,7 +78,7 @@ function area(s, largura) {
 
 // ---------- painel ----------
 function mostrarPainel() {
-  const h = hojeISO(); const todos = erros();
+  const h = hojeISO(); const todos = fontePainel();
   const lista = todos.filter((e) => !periodo || (e.data && diasEntre(e.data, h) < periodo));
   const nomePer = periodo === 1 ? 'hoje' : periodo === 0 ? 'desde o começo' : `nos últimos ${periodo} dias`;
   $('#olaPainel').textContent = `Veja como está o seu desempenho ${nomePer}`;
