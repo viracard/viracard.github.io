@@ -21,8 +21,8 @@ function linhaPlanilha(e) {
     resposta: e.resposta, confianca: e.confianca, virou_flashcard: e.virou_flashcard, tag: e.tag, comentario: e.comentario };
 }
 // envia à planilha os erros ainda não enviados (o novo e os que falharam antes); devolve um texto para o status
-async function sincronizarPlanilha() {
-  const p = cfgPlanilha(); if (!p.usar) return '';
+async function sincronizarPlanilha(forcar) {
+  const p = cfgPlanilha(); if (!p.usar && !forcar) return '';
   const l = erros(); const pend = l.filter((e) => e.planilha === 'pendente');
   if (!pend.length) return '';
   let ok = 0, erro = '';
@@ -49,3 +49,19 @@ async function trazerDaPlanilha() {
   return { lidas: (j.linhas || []).length, novos: novos.length };
 }
 function gerarToken() { const b = new Uint8Array(24); crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+
+// erros que estão só neste aparelho: nunca enviados (gravados antes de ligar a planilha, importados de CSV/cópia) ou que falharam
+function soNoAparelho() { return erros().filter((e) => !String(e.planilha || '').startsWith('linha') && e.planilha !== 'veio da planilha' && e.planilha !== 'já estava na planilha'); }
+// confere com a planilha antes, para não duplicar o que já está lá; depois envia o resto
+async function enviarSoNoAparelho() {
+  const cand = soNoAparelho(); if (!cand.length) return { enviar: 0, ja: 0, texto: 'Todos os erros deste aparelho já estão na planilha.' };
+  const j = await chamarPlanilha({ listar: true });
+  const chave = (e) => [lerDataBR(e.data) || e.data, chaveTexto(e.assunto), e.tipo_erro, String(+e.confianca || '')].join('|');
+  const naPlanilha = new Set((j.linhas || []).map(chave));
+  const l = erros(); let enviar = 0, ja = 0;
+  for (const e of l) {
+    if (!cand.some((c) => c.id === e.id)) continue;
+    if (naPlanilha.has(chave(e))) { e.planilha = 'já estava na planilha'; ja++; } else { e.planilha = 'pendente'; enviar++; }
+  }
+  return { enviar, ja, lista: l };
+}

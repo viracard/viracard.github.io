@@ -258,8 +258,8 @@ function mostrarConfig() {
   $$('input[name=anki]').forEach((r) => (r.checked = r.value === c.anki));
   $('#deck').value = c.deck; $('#cfgConnect').hidden = c.anki !== 'connect';
   const p = cfgPlanilha(); $('#usarPlanilha').checked = p.usar; $('#urlPlanilha').value = p.url; $('#tokPlanilha').value = p.token;
-  if (p.usar) $('#detPlanilha').open = true;
-  const np = pendentesPlanilha(); $('#reenviarPlanilha').hidden = !np; $('#reenviarPlanilha').textContent = `Enviar ${plural(np, 'erro pendente', 'erros pendentes')} à planilha`;
+  if (p.usar || p.url) $('#detPlanilha').open = true;
+  const np = soNoAparelho().length; $('#reenviarPlanilha').hidden = !np || !p.url; $('#reenviarPlanilha').textContent = `Enviar à planilha ${np === 1 ? 'o erro que está' : 'os ' + np + ' erros que estão'} só neste aparelho`;
   // configuração completa do AnkiConnect (a padrão + este site liberado): a pessoa só apaga a caixa e cola
   const origens = [...new Set(['http://localhost', location.origin])];
   $('#corsLinha').textContent = JSON.stringify({ apiKey: null, apiLogPath: null, ignoreOriginList: [], webBindAddress: '127.0.0.1', webBindPort: 8765, webCorsOriginList: origens }, null, 4);
@@ -302,7 +302,25 @@ $('#trazerPlanilha').addEventListener('click', async () => {
   try { const r = await trazerDaPlanilha(); resPlanilha(`✓ ${plural(r.lidas, 'linha lida', 'linhas lidas')}; ${plural(r.novos, 'erro novo trazido', 'erros novos trazidos')} para este aparelho (só o resumo: data, disciplina, assunto, tipo e confiança).`, true); atualizarContadorRev(); }
   catch (e) { resPlanilha('✗ ' + e.message, false); }
 });
-$('#reenviarPlanilha').addEventListener('click', async () => { resPlanilha('Enviando…'); const t = await sincronizarPlanilha(); resPlanilha(t.trim() || 'Nada pendente.'); mostrarConfig(); });
+$('#reenviarPlanilha').addEventListener('click', async () => {
+  resPlanilha('Conferindo o que já está na planilha…');
+  try {
+    const r = await enviarSoNoAparelho();
+    if (!r.lista) { resPlanilha(r.texto, true); return; }
+    if (!r.enviar) {
+      salvarErros(r.lista);
+      resPlanilha(`Nada a enviar: ${r.ja === 1 ? 'o erro deste aparelho já estava' : `os ${r.ja} erros deste aparelho já estavam`} na planilha.`, true);
+      mostrarConfig(); return;
+    }
+    let msg = `Enviar ${plural(r.enviar, 'erro', 'erros')} deste aparelho para a planilha?`;
+    if (r.ja) msg += `\n\n${r.ja === 1 ? 'Outro já estava' : `Outros ${r.ja} já estavam`} na planilha e não ${r.ja === 1 ? 'vai' : 'vão'} de novo.`;
+    msg += '\n\nAs linhas são acrescentadas no fim da aba Erros.';
+    if (!confirm(msg)) { resPlanilha('Nada foi enviado.'); return; }
+    salvarErros(r.lista); resPlanilha('Enviando…');
+    const t = await sincronizarPlanilha(true);
+    resPlanilha(t.trim() + (r.ja ? ` (${plural(r.ja, 'já estava lá', 'já estavam lá')})` : ''), !/guardad/.test(t)); mostrarConfig();
+  } catch (e) { resPlanilha('✗ ' + e.message, false); }
+});
 $('#copiarCodigo').addEventListener('click', async () => {
   try { const r = await fetch('planilha/Code.gs', { cache: 'no-cache' }); await copiar(await r.text()); toast('Código copiado. Cole no Apps Script (Ctrl+V) e salve.'); }
   catch { toast('Não consegui copiar o código.'); }
