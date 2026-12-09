@@ -413,3 +413,10 @@ window.addEventListener('beforeunload', (e) => { if (st.resultado && !st.gravado
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 let tRedim; window.addEventListener('resize', () => { clearTimeout(tRedim); tRedim = setTimeout(() => { if ($('#aba-painel').classList.contains('ativa') && !$('#dash').hidden) mostrarPainel(); }, 200); });
+// aviso do iPhone/iPad: fora da tela de início, o Safari pode apagar os dados do site depois de uns 7 dias sem uso
+(function avisoIos() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instalado = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  $('#avisoIos').hidden = !ios || instalado || Dados.ler('avisoIosVisto', false);
+  $('#fecharIos').addEventListener('click', () => { Dados.gravar('avisoIosVisto', true); $('#avisoIos').hidden = true; });
+})();
