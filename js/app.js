@@ -254,7 +254,9 @@ function mostrarConfig() {
   $('#pesquisa').checked = !!c.pesquisa; $('#site').value = c.site;
   $$('input[name=anki]').forEach((r) => (r.checked = r.value === c.anki));
   $('#deck').value = c.deck; $('#cfgConnect').hidden = c.anki !== 'connect';
-  $('#corsLinha').textContent = `"webCorsOriginList": ["http://localhost", "${location.origin}"],`;
+  // configuração completa do AnkiConnect (a padrão + este site liberado): a pessoa só apaga a caixa e cola
+  const origens = [...new Set(['http://localhost', location.origin])];
+  $('#corsLinha').textContent = JSON.stringify({ apiKey: null, apiLogPath: null, ignoreOriginList: [], webBindAddress: '127.0.0.1', webBindPort: 8765, webCorsOriginList: origens }, null, 4);
 }
 function salvarCampo(fn) { const c = config(); fn(c); salvarConfig(c); }
 $('#chave').addEventListener('change', () => salvarCampo((c) => (c.chaves[c.motor] = $('#chave').value.trim())));
@@ -279,7 +281,7 @@ $('#testarAnki').addEventListener('click', async () => {
   try { await anki('version'); const id = await idiomaAnki(); $('#resAnki').textContent = `✓ Anki conectado (${id === 'pt' ? 'em português' : 'em inglês'}).`; $('#resAnki').style.color = 'var(--verde)'; }
   catch (e) { $('#resAnki').textContent = '✗ ' + e.message; $('#resAnki').style.color = 'var(--vermelho)'; }
 });
-$('#copiarCors').addEventListener('click', async () => { await copiar($('#corsLinha').textContent); toast('Linha copiada.'); });
+$('#copiarCors').addEventListener('click', async () => { await copiar($('#corsLinha').textContent); toast('Configuração copiada. No Anki: apague tudo da caixa, cole e clique em OK.', 6000); });
 $$('[data-copiar]').forEach((b) => b.addEventListener('click', async () => { await copiar(b.dataset.copiar); toast('Copiado.'); }));
 function mostrarInfoIA() {
   const c = config(); const m = MOTORES[c.motor]; const uso = Dados.ler('uso', {});

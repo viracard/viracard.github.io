@@ -186,8 +186,9 @@
     <div id="cfgConnect" hidden>
       <ol class="passos">
         <li>No Anki do computador: <b>Ferramentas › Complementos › Obter complementos</b>, cole <code>2055492159</code> <button class="link" data-copiar="2055492159">copiar</button> e reinicie o Anki.</li>
-        <li>Ainda em <b>Ferramentas › Complementos</b>, selecione <b>AnkiConnect</b> e clique em <b>Configuração</b>. Troque a linha <code>"webCorsOriginList"</code> por esta e clique em OK:
-          <pre id="corsLinha"></pre><button class="link" id="copiarCors">copiar a linha</button></li>
+        <li>Ainda em <b>Ferramentas › Complementos</b>, selecione <b>AnkiConnect</b> e clique em <b>Configuração</b>.
+          Clique em <button class="primario" id="copiarCors">Copiar configuração</button>, volte ao Anki, <b>apague tudo</b> o que está na caixa (Ctrl+A e Delete), <b>cole</b> (Ctrl+V) e clique em <b>OK</b>.
+          <details><summary>ver o que vai ser colado</summary><pre id="corsLinha"></pre></details></li>
         <li>Reinicie o Anki, deixe-o aberto e clique em <b>Testar o Anki</b>. Se o navegador perguntar sobre acessar dispositivos da rede local, clique em <b>Permitir</b>.</li>
       </ol>
       <button id="testarAnki" class="leve">Testar o Anki</button> <span id="resAnki" class="dica"></span>
