@@ -196,7 +196,35 @@
   </div>
 
   <div class="cartao">
-    <h2>3. Seus dados</h2>
+    <h2>3. Planilha do Google <small class="dica">(opcional, avançado)</small></h2>
+    <p class="dica">Sem a planilha, tudo funciona igual: seus erros ficam neste navegador. A planilha serve para ter uma cópia na nuvem e juntar os erros do computador e do celular. Leva uns 10 minutos para configurar.</p>
+    <details id="detPlanilha">
+      <summary>Configurar a planilha</summary>
+      <label class="check"><input type="checkbox" id="usarPlanilha"> Mandar cada erro gravado também para a minha planilha do Google</label>
+      <label>URL do App da Web (termina em /exec) <input id="urlPlanilha" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+      <label>Token (a "senha" da planilha) <input id="tokPlanilha" type="password" autocomplete="off"></label>
+      <div class="linha-botoes quebra">
+        <button id="testarPlanilha" class="leve">Testar a planilha</button>
+        <button id="trazerPlanilha" class="leve">Trazer da planilha os erros que não estão aqui</button>
+        <button id="reenviarPlanilha" class="leve" hidden></button>
+      </div>
+      <div id="resPlanilha" class="dica"></div>
+      <h3>Passo a passo (uma vez só)</h3>
+      <ol class="passos">
+        <li>Crie uma planilha no Google com uma aba chamada <b>Erros</b> e estes títulos na linha 1:<br>
+          <code>Data | Disciplina | Assunto | Banca | Enunciado | Tipo de erro | Resposta | Confiança | Virou flashcard | Tag | Comentário</code></li>
+        <li>Na planilha: <b>Extensões › Apps Script</b>. Apague o código que aparece, clique em <button class="link" id="copiarCodigo">copiar o código</button>, cole lá (Ctrl+V) e salve (Ctrl+S).</li>
+        <li>Clique em <button class="link" id="gerarToken">gerar token</button> (ele vai para o campo Token acima e já fica copiado). No Apps Script: engrenagem <b>Configurações do projeto › Propriedades do script › Adicionar propriedade</b>. Nome: <b>TOKEN</b>. Valor: cole. Salve.</li>
+        <li><b>Implantar › Nova implantação</b> › engrenagem › <b>App da Web</b>. Executar como: <b>Eu</b>. Quem pode acessar: <b>Qualquer pessoa</b>. Clique em <b>Implantar</b>.</li>
+        <li>O Google pede autorização. Se aparecer "O Google não verificou este app": <b>Avançado › Acessar (não seguro)</b>. É normal: o "app" é o script da sua própria planilha.</li>
+        <li>Copie a <b>URL do App da Web</b>, cole no campo acima, marque a caixinha e clique em <b>Testar a planilha</b>.</li>
+      </ol>
+      <p class="dica">O script só acrescenta linhas e lê um resumo para o Painel: nunca altera nem apaga o que já está na planilha. A URL e o token ficam só neste navegador; em outro aparelho, cole de novo.</p>
+    </details>
+  </div>
+
+  <div class="cartao">
+    <h2>4. Seus dados</h2>
     <p class="dica">Seus erros ficam guardados neste navegador, neste aparelho. Faça uma cópia de segurança de vez em quando (e para levar para outro aparelho).</p>
     <div class="linha-botoes quebra">
       <button id="expCsv" class="leve">Baixar meus erros (Excel)</button>
@@ -243,6 +271,7 @@
 <script src="js/util.js"></script>
 <script src="js/ia.js"></script>
 <script src="js/anki.js"></script>
+<script src="js/planilha.js"></script>
 <script src="js/painel.js"></script>
 <script src="js/app.js"></script>
 </body>

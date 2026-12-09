@@ -189,10 +189,13 @@ async function gravar() {
       virou_flashcard: st.tipo !== 'Desconhecimento' ? 'N/A' : a && a.criados > 0 ? (a.modo === 'anki' ? 'Sim' : 'Sim (arquivo)') : 'Não',
       enunciadoCompleto: $('#enun').value.trim(), gabarito: $('#gab').value.trim(), tinhaImagem: !!st.imagem,
       ia: st.origem?.motor || '', modelo: st.origem?.modelo || '', resposta_ia: st.bruto, versao: VERSAO, cards };
+    if (cfgPlanilha().usar) e.planilha = 'pendente';
     const lista = erros(); lista.push(e); salvarErros(lista); st.gravado = true;
     // reincidência: assunto que já tinha erros antigos
     const antes = lista.filter((x) => x.id !== e.id && x.tag === e.tag && x.data < e.data).length;
-    mostrarStatus(`Erro nº ${lista.length} gravado.` + (a ? ' ' + textoEntrega(a) : '') + (antes ? ` Atenção: você já tinha ${plural(antes, 'erro', 'erros')} em "${separarAssunto(e.assunto).principal}".` : ''), a && a.modo === 'fila' ? 'aviso' : 'ok');
+    if (cfgPlanilha().usar) mostrarStatus('Gravado neste aparelho. Enviando para a planilha…', 'info');
+    const plan = await sincronizarPlanilha();
+    mostrarStatus(`Erro nº ${lista.length} gravado.` + (a ? ' ' + textoEntrega(a) : '') + plan + (antes ? ` Atenção: você já tinha ${plural(antes, 'erro', 'erros')} em "${separarAssunto(e.assunto).principal}".` : ''), (a && a.modo === 'fila') || /ficou guardada|ficaram guardadas/.test(plan) ? 'aviso' : 'ok');
     toast('Gravado.'); limparQuestao(); atualizarFila(); atualizarContadorRev();
     if (antes && montarFila(e.tag).length && confirm(`Você já errou ${plural(antes, 'vez', 'vezes')} neste assunto. Fazer uma revisão rápida dos erros antigos dele agora?`)) abrirRevisao(e.tag);
   } catch (err) { mostrarStatus('Não consegui gravar: ' + err.message, 'erro'); btn.disabled = false; }
@@ -254,6 +257,9 @@ function mostrarConfig() {
   $('#pesquisa').checked = !!c.pesquisa; $('#site').value = c.site;
   $$('input[name=anki]').forEach((r) => (r.checked = r.value === c.anki));
   $('#deck').value = c.deck; $('#cfgConnect').hidden = c.anki !== 'connect';
+  const p = cfgPlanilha(); $('#usarPlanilha').checked = p.usar; $('#urlPlanilha').value = p.url; $('#tokPlanilha').value = p.token;
+  if (p.usar) $('#detPlanilha').open = true;
+  const np = pendentesPlanilha(); $('#reenviarPlanilha').hidden = !np; $('#reenviarPlanilha').textContent = `Enviar ${plural(np, 'erro pendente', 'erros pendentes')} à planilha`;
   // configuração completa do AnkiConnect (a padrão + este site liberado): a pessoa só apaga a caixa e cola
   const origens = [...new Set(['http://localhost', location.origin])];
   $('#corsLinha').textContent = JSON.stringify({ apiKey: null, apiLogPath: null, ignoreOriginList: [], webBindAddress: '127.0.0.1', webBindPort: 8765, webCorsOriginList: origens }, null, 4);
@@ -280,6 +286,30 @@ $('#testarAnki').addEventListener('click', async () => {
   $('#resAnki').textContent = 'Testando…';
   try { await anki('version'); const id = await idiomaAnki(); $('#resAnki').textContent = `✓ Anki conectado (${id === 'pt' ? 'em português' : 'em inglês'}).`; $('#resAnki').style.color = 'var(--verde)'; }
   catch (e) { $('#resAnki').textContent = '✗ ' + e.message; $('#resAnki').style.color = 'var(--vermelho)'; }
+});
+// planilha do Google (avançado)
+function resPlanilha(t, ok) { $('#resPlanilha').textContent = t; $('#resPlanilha').style.color = ok === true ? 'var(--verde)' : ok === false ? 'var(--vermelho)' : ''; }
+$('#usarPlanilha').addEventListener('change', () => salvarCfgPlanilha({ usar: $('#usarPlanilha').checked }));
+$('#urlPlanilha').addEventListener('change', () => salvarCfgPlanilha({ url: $('#urlPlanilha').value.trim() }));
+$('#tokPlanilha').addEventListener('change', () => salvarCfgPlanilha({ token: $('#tokPlanilha').value.trim() }));
+$('#testarPlanilha').addEventListener('click', async () => {
+  salvarCfgPlanilha({ url: $('#urlPlanilha').value.trim(), token: $('#tokPlanilha').value.trim() }); resPlanilha('Testando…');
+  try { await chamarPlanilha({ ping: true }); resPlanilha('✓ Planilha conectada.' + (cfgPlanilha().usar ? ' Os próximos erros vão para ela também.' : ' Marque a caixinha acima para mandar os erros para ela.'), true); }
+  catch (e) { resPlanilha('✗ ' + e.message, false); }
+});
+$('#trazerPlanilha').addEventListener('click', async () => {
+  resPlanilha('Lendo a planilha…');
+  try { const r = await trazerDaPlanilha(); resPlanilha(`✓ ${plural(r.lidas, 'linha lida', 'linhas lidas')}; ${plural(r.novos, 'erro novo trazido', 'erros novos trazidos')} para este aparelho (só o resumo: data, disciplina, assunto, tipo e confiança).`, true); atualizarContadorRev(); }
+  catch (e) { resPlanilha('✗ ' + e.message, false); }
+});
+$('#reenviarPlanilha').addEventListener('click', async () => { resPlanilha('Enviando…'); const t = await sincronizarPlanilha(); resPlanilha(t.trim() || 'Nada pendente.'); mostrarConfig(); });
+$('#copiarCodigo').addEventListener('click', async () => {
+  try { const r = await fetch('planilha/Code.gs', { cache: 'no-cache' }); await copiar(await r.text()); toast('Código copiado. Cole no Apps Script (Ctrl+V) e salve.'); }
+  catch { toast('Não consegui copiar o código.'); }
+});
+$('#gerarToken').addEventListener('click', async () => {
+  if ($('#tokPlanilha').value && !confirm('Já existe um token. Gerar outro? Você vai ter que trocar o TOKEN no Apps Script também.')) return;
+  const t = gerarToken(); $('#tokPlanilha').value = t; salvarCfgPlanilha({ token: t }); await copiar(t); toast('Token gerado e copiado. Cole como valor da propriedade TOKEN no Apps Script.', 6000);
 });
 $('#copiarCors').addEventListener('click', async () => { await copiar($('#corsLinha').textContent); toast('Configuração copiada. No Anki: apague tudo da caixa, cole e clique em OK.', 6000); });
 $$('[data-copiar]').forEach((b) => b.addEventListener('click', async () => { await copiar(b.dataset.copiar); toast('Copiado.'); }));

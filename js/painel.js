@@ -155,7 +155,8 @@ function mostrarRevisao() {
   }
   const e = filaRev[posRev]; const est = estadoRevisao(e);
   $('#revInfo').textContent = `${posRev + 1} de ${filaRev.length} · ${e.disciplina} › ${e.assunto} · errado em ${br(e.data)}` + (est === 'persistente' ? ' · você errou na última revisão' : '');
-  $('#revCorpo').innerHTML = `<div>${esc(e.enunciadoCompleto || e.enunciado)}</div>`;
+  $('#revCorpo').innerHTML = `<div>${esc(e.enunciadoCompleto || e.enunciado || (`Assunto: ${e.assunto}
+(veio da planilha, sem o enunciado: lembre do que caiu sobre este assunto)`))}</div>`;
 }
 function mostrarRespostaRev() {
   const e = filaRev[posRev]; if (!e) return;
