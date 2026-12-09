@@ -1,0 +1,364 @@
+'use strict';
+// ===== tela principal: abas, questão, conferência, gravação e configuração =====
+const st = { modoAssunto: false, tipo: '', conf: '', imagem: null, resultado: null, bruto: '', origem: null, gravado: false };
+
+// ---------- abas ----------
+function irPara(aba, manterRevisao) {
+  $$('.abas button').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === aba));
+  $$('.aba').forEach((s) => s.classList.toggle('ativa', s.id === 'aba-' + aba));
+  if (aba === 'painel' && !manterRevisao) { $('#revisao').hidden = true; $('#dash').hidden = false; mostrarPainel(); }
+  if (aba === 'config') mostrarConfig();
+}
+$$('.abas button').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.aba)));
+$$('[data-ir]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); irPara(a.dataset.ir); }));
+
+// ---------- modo e classificação ----------
+function tipoAtual() { return st.modoAssunto ? 'Assunto' : st.tipo; }
+function definirModo(assunto) {
+  if (assunto === st.modoAssunto) return;
+  if (st.resultado && !st.gravado && !confirm('Há um resultado ainda não gravado. Trocar de modo e descartá-lo?')) return;
+  st.modoAssunto = assunto;
+  $('#modoQ').classList.toggle('sel', !assunto); $('#modoA').classList.toggle('sel', assunto);
+  $('#modoQ').textContent = (assunto ? '○' : '●') + '  Registrar questão errada + criar flashcards da questão';
+  $('#modoA').textContent = (assunto ? '●' : '○') + '  Criar flashcards de um assunto';
+  $('#tEnun').textContent = assunto ? 'Assunto ou texto para estudar' : 'Enunciado da questão';
+  $('#dEnun').textContent = assunto ? 'tema, trecho de lei, resumo ou print' : 'cole o texto ou um print (Ctrl+V)';
+  $('#enun').placeholder = assunto ? 'Ex.: Lei 8.112/90 — estágio probatório e estabilidade (ou cole o texto da lei / seu resumo)' : 'Cole aqui o enunciado (com as alternativas)…';
+  $('#tGab').textContent = assunto ? 'O que destacar' : 'Gabarito';
+  $('#dGab').textContent = assunto ? 'opcional: ex. "foque nos prazos"' : 'e, se quiser, o comentário do professor';
+  $('#gab').placeholder = assunto ? 'Ex.: foque nos prazos e em quem avalia' : 'Ex.: B — e o comentário, se tiver';
+  $('#etapa3').hidden = assunto; $('#camposQ').hidden = assunto;
+  $('#gerar').textContent = assunto ? 'Gerar cards' : 'Gerar resposta e cards';
+  $('#gravar').textContent = assunto ? 'Enviar cards' : 'Confirmar e gravar';
+  limparResultado(); atualizarDicaTipo();
+}
+function marcarChips(grupo, v) { $$(grupo + ' button').forEach((b) => b.classList.toggle('sel', b.dataset.v === v)); }
+$$('#chipsTipo button').forEach((b) => b.addEventListener('click', () => { st.tipo = b.dataset.v; marcarChips('#chipsTipo', st.tipo); atualizarDicaTipo(); }));
+$$('#chipsConf button').forEach((b) => b.addEventListener('click', () => { st.conf = b.dataset.v; marcarChips('#chipsConf', st.conf); }));
+function atualizarDicaTipo() {
+  $('#dicaTipo').textContent = !st.tipo ? '' : st.tipo === 'Desconhecimento' ? 'Vai registrar o erro e gerar flashcards.' : 'Vai registrar o erro (sem flashcards: só Desconhecimento vira card).';
+  if (st.resultado) desenharCards();
+}
+$('#modoQ').addEventListener('click', () => definirModo(false));
+$('#modoA').addEventListener('click', () => definirModo(true));
+
+// ---------- imagem (colar print ou anexar) ----------
+function lerImagem(arquivo) {
+  if (!arquivo || !arquivo.type.startsWith('image/')) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      // reduz prints grandes para economizar a cota da IA
+      const max = 1600; const k = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const url = cv.toDataURL('image/jpeg', 0.88);
+      st.imagem = { mime: 'image/jpeg', base64: url.split(',')[1] };
+      $('#imgPrev').src = url; $('#imgPrev').hidden = false; $('#tirarImg').hidden = false;
+      $('#imgInfo').textContent = `imagem anexada (${cv.width}×${cv.height})`;
+    };
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(arquivo);
+}
+function tirarImagem() { st.imagem = null; $('#imgPrev').hidden = true; $('#imgPrev').removeAttribute('src'); $('#tirarImg').hidden = true; $('#imgInfo').textContent = ''; $('#arqImg').value = ''; }
+$('#arqImg').addEventListener('change', (e) => lerImagem(e.target.files[0]));
+$('#tirarImg').addEventListener('click', tirarImagem);
+document.addEventListener('paste', (e) => {
+  if (!$('#aba-questao').classList.contains('ativa')) return;
+  const it = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
+  if (it) { e.preventDefault(); lerImagem(it.getAsFile()); toast('Print anexado.'); }
+});
+
+// ---------- gerar ----------
+function contexto() { return { modoAssunto: st.modoAssunto, enun: $('#enun').value.trim(), gab: $('#gab').value.trim(), tipo: st.tipo, conf: st.conf, banca: $('#banca').value.trim(), imagem: !!st.imagem }; }
+function validar() {
+  const c = config();
+  if (!c.motor) { mostrarStatus('Primeiro escolha a IA na aba Configuração (é grátis).', 'aviso'); irPara('config'); return false; }
+  if (!$('#enun').value.trim() && !st.imagem) { mostrarStatus(st.modoAssunto ? 'Cole o assunto, o trecho de lei ou o resumo (ou um print) na caixa 1.' : 'Cole o enunciado (ou o print da questão) na caixa 1.', 'aviso'); $('#enun').focus(); return false; }
+  if (!st.modoAssunto && (!st.tipo || !st.conf)) { mostrarStatus('Escolha o tipo de erro e a confiança (etapa 3).', 'aviso'); $('#etapa3').scrollIntoView({ behavior: 'smooth', block: 'center' }); return false; }
+  if (!st.modoAssunto && !$('#gab').value.trim() && !confirm('O gabarito está vazio. A resposta será marcada como "(não confirmada)". Continuar?')) return false;
+  if (st.resultado && !st.gravado && !confirm('Já existe um resultado não gravado. Gerar de novo e substituir?')) return false;
+  return true;
+}
+async function gerar() {
+  if (!validar()) return;
+  const c = config(); const ctx = contexto();
+  if (MOTORES[c.motor].tipo === 'site') {
+    const pedido = (await carregarRegras()) + '\n\n---\n\n' + montarPedido(ctx, true);
+    await copiar(pedido); $('#blocoSite').hidden = false; $('#respSite').value = '';
+    window.open(c.site, '_blank', 'noopener');
+    mostrarStatus('Pedido copiado e site aberto. Cole (Ctrl+V ou "colar"), envie, copie a resposta inteira e cole na caixa abaixo.' + (st.imagem ? ' A questão tem imagem: anexe o print no site também.' : ''), 'info');
+    return;
+  }
+  const btn = $('#gerar'); btn.disabled = true; let tentativa = 0;
+  try {
+    while (true) {
+      tentativa++;
+      const r = await chamarIA(montarPedido(ctx, false), st.imagem, (m) => mostrarStatus(m + (tentativa > 1 ? ` (nova tentativa ${tentativa})` : ''), 'info'));
+      const an = analisarResposta(r.texto, tipoAtual());
+      if (!an.problemas.length || tentativa >= 3 || !confirm(`A resposta da IA veio incompleta:\n\n- ${an.problemas.join('\n- ')}\n\nTentar de novo?`)) {
+        mostrarGerado(r.texto, { motor: c.motor, modelo: r.modelo }, an); break;
+      }
+    }
+  } catch (e) { mostrarStatus('Erro: ' + e.message, 'erro'); }
+  finally { btn.disabled = false; mostrarInfoIA(); }
+}
+$('#gerar').addEventListener('click', gerar);
+$('#carregarSite').addEventListener('click', () => {
+  const t = $('#respSite').value.trim(); if (!t) { mostrarStatus('Cole a resposta da IA na caixa antes de carregar.', 'aviso'); return; }
+  mostrarGerado(t, { motor: 'site', modelo: config().site }, analisarResposta(t, tipoAtual()));
+});
+$('#abrirSite').addEventListener('click', () => window.open(config().site, '_blank', 'noopener'));
+
+// ---------- conferência ----------
+function limparResultado() {
+  st.resultado = null; st.bruto = ''; st.gravado = false;
+  $('#formRes').hidden = true; $('#vazio').hidden = false; $('#gravar').disabled = true; $('#cards').innerHTML = ''; $('#json').hidden = true;
+}
+function mostrarGerado(texto, origem, an) {
+  if (!an.o) { mostrarStatus('A resposta não veio no formato esperado: ' + an.problemas.join('; '), 'erro'); return; }
+  const o = an.o; const l = Object.assign({ disciplina: '', assunto: '', enunciado: '', resposta: '', tag: '', comentario: '' }, o.linha);
+  const exist = ajustarTaxonomia(l);
+  st.resultado = { linha: l, cards: o.cards.map((c) => ({ usar: true, tipo: c.tipo === 'Cloze' ? 'Cloze' : 'Básico', frente: String(c.frente || ''), verso: String(c.verso || '') })) };
+  st.bruto = texto; st.origem = origem; st.gravado = false;
+  $('#fDisc').value = l.disciplina; $('#fAss').value = l.assunto; $('#fTag').value = l.tag; $('#fResp').value = l.resposta; $('#fRes').value = l.enunciado; $('#fCom').value = l.comentario;
+  const marca = (el, ok) => { el.textContent = ok ? '✓ já existe' : '• novo'; el.className = ok ? 'existe' : 'novo'; };
+  marca($('#sDisc'), exist.disc); marca($('#sAss'), exist.ass); marca($('#sTag'), exist.tag);
+  const al = String(o.alerta || '').trim(); $('#alerta').hidden = !al; $('#alerta').textContent = al ? '⚠ ' + al : '';
+  $('#json').textContent = texto; $('#vazio').hidden = true; $('#formRes').hidden = false; $('#gravar').disabled = false; $('#blocoSite').hidden = true;
+  desenharCards();
+  const av = an.problemas.concat(an.avisos);
+  if (av.length) mostrarStatus('Confira: ' + av.join('; ') + '.', 'aviso');
+  else mostrarStatus(st.modoAssunto ? 'Pronto. Confira os cards (desmarque os que não quiser) e clique em Enviar cards.' : 'Pronto. Confira e corrija; depois clique em Confirmar e gravar.', 'ok');
+  if (innerWidth < 900) $('#conferir').scrollIntoView({ behavior: 'smooth' });
+}
+function geraCards() { return tipoAtual() === 'Desconhecimento' || tipoAtual() === 'Assunto'; }
+function desenharCards() {
+  const box = $('#cards'); const r = st.resultado; if (!r) return;
+  if (!geraCards()) { box.innerHTML = '<p class="dica">Este tipo de erro não gera flashcards (só Desconhecimento). O erro será registrado para o Painel.</p>'; $('#addCard').hidden = true; $('#tCards').textContent = 'Flashcards'; return; }
+  $('#addCard').hidden = false;
+  box.innerHTML = r.cards.map((c, i) => `<div class="card ${c.usar ? '' : 'off'}" data-i="${i}">
+    <input type="checkbox" ${c.usar ? 'checked' : ''} title="usar este card">
+    <select><option value="Cloze" ${c.tipo === 'Cloze' ? 'selected' : ''}>Lacuna</option><option value="Básico" ${c.tipo !== 'Cloze' ? 'selected' : ''}>Pergunta e resposta</option></select>
+    <div class="campos"><textarea class="frente ${c.tipo === 'Cloze' && !/\{\{c\d+::/.test(c.frente) ? 'ruim' : ''}" rows="2" placeholder="${c.tipo === 'Cloze' ? 'Frase com o trecho escondido entre {{c1:: e }}' : 'Pergunta'}">${esc(c.frente)}</textarea>
+    <input class="verso" value="${esc(c.verso)}" placeholder="${c.tipo === 'Cloze' ? 'Fonte (artigo, lei, súmula)' : 'Resposta'}"></div>
+    <button class="link tirar">remover</button></div>`).join('');
+  const usados = r.cards.filter((c) => c.usar).length;
+  $('#tCards').textContent = `Flashcards: ${usados} de ${r.cards.length} vão para o Anki`;
+}
+$('#cards').addEventListener('input', (e) => {
+  const d = e.target.closest('.card'); if (!d) return; const c = st.resultado.cards[+d.dataset.i];
+  if (e.target.classList.contains('frente')) { c.frente = e.target.value; e.target.classList.toggle('ruim', c.tipo === 'Cloze' && !/\{\{c\d+::/.test(c.frente)); }
+  if (e.target.classList.contains('verso')) c.verso = e.target.value;
+});
+$('#cards').addEventListener('change', (e) => {
+  const d = e.target.closest('.card'); if (!d) return; const c = st.resultado.cards[+d.dataset.i];
+  if (e.target.type === 'checkbox') c.usar = e.target.checked;
+  if (e.target.tagName === 'SELECT') c.tipo = e.target.value;
+  desenharCards();
+});
+$('#cards').addEventListener('click', (e) => {
+  if (!e.target.classList.contains('tirar')) return; const d = e.target.closest('.card');
+  st.resultado.cards.splice(+d.dataset.i, 1); desenharCards();
+});
+$('#addCard').addEventListener('click', () => { st.resultado.cards.push({ usar: true, tipo: 'Cloze', frente: '', verso: '' }); desenharCards(); $$('#cards .frente').pop().focus(); });
+$('#verJson').addEventListener('click', () => { if (st.bruto) $('#json').hidden = !$('#json').hidden; });
+
+// ---------- gravar ----------
+async function gravar() {
+  const r = st.resultado; if (!r || st.gravado) return;
+  const l = { disciplina: $('#fDisc').value.trim(), assunto: $('#fAss').value.trim(), tag: normalizarTag($('#fTag').value), resposta: $('#fResp').value.trim(), enunciado: $('#fRes').value.trim(), comentario: $('#fCom').value.trim() };
+  if (!l.disciplina || !l.assunto || !l.tag) { mostrarStatus('Preencha disciplina, assunto e etiqueta antes de gravar.', 'aviso'); return; }
+  const usados = geraCards() ? r.cards.filter((c) => c.usar && c.frente.trim()) : [];
+  const ruins = usados.map((c, i) => (c.tipo === 'Cloze' && !/\{\{c\d+::/.test(c.frente) ? i + 1 : 0)).filter(Boolean);
+  if (ruins.length) { mostrarStatus(`O card ${ruins.join(', ')} está como Lacuna mas não tem trecho escondido. Marque o que esconder com {{c1::...}} ou mude para "Pergunta e resposta".`, 'aviso'); return; }
+  if (st.modoAssunto && !usados.length) { mostrarStatus('Marque pelo menos um card para enviar.', 'aviso'); return; }
+  const btn = $('#gravar'); btn.disabled = true; mostrarStatus('Gravando…', 'info');
+  try {
+    const cards = usados.map((c) => ({ tipo: c.tipo, frente: c.frente.trim(), verso: c.verso.trim(), tags: l.tag }));
+    let a = null; if (cards.length) a = await entregarCards(cards, l.assunto);
+    registrarTaxonomia(l);
+    if (st.modoAssunto) {
+      st.gravado = true; mostrarStatus(textoEntrega(a), a.modo === 'fila' ? 'aviso' : 'ok'); toast('Cards enviados.');
+      limparQuestao(); atualizarFila(); return;
+    }
+    const e = { id: idNovo(), data: hojeISO(), disciplina: l.disciplina, assunto: l.assunto, banca: $('#banca').value.trim() || 'QConcursos', enunciado: l.enunciado,
+      tipo_erro: st.tipo, resposta: l.resposta, confianca: +st.conf, tag: l.tag, comentario: l.comentario,
+      virou_flashcard: st.tipo !== 'Desconhecimento' ? 'N/A' : a && a.criados > 0 ? (a.modo === 'anki' ? 'Sim' : 'Sim (arquivo)') : 'Não',
+      enunciadoCompleto: $('#enun').value.trim(), gabarito: $('#gab').value.trim(), tinhaImagem: !!st.imagem,
+      ia: st.origem?.motor || '', modelo: st.origem?.modelo || '', resposta_ia: st.bruto, versao: VERSAO, cards };
+    const lista = erros(); lista.push(e); salvarErros(lista); st.gravado = true;
+    // reincidência: assunto que já tinha erros antigos
+    const antes = lista.filter((x) => x.id !== e.id && x.tag === e.tag && x.data < e.data).length;
+    mostrarStatus(`Erro nº ${lista.length} gravado.` + (a ? ' ' + textoEntrega(a) : '') + (antes ? ` Atenção: você já tinha ${plural(antes, 'erro', 'erros')} em "${separarAssunto(e.assunto).principal}".` : ''), a && a.modo === 'fila' ? 'aviso' : 'ok');
+    toast('Gravado.'); limparQuestao(); atualizarFila(); atualizarContadorRev();
+    if (antes && montarFila(e.tag).length && confirm(`Você já errou ${plural(antes, 'vez', 'vezes')} neste assunto. Fazer uma revisão rápida dos erros antigos dele agora?`)) abrirRevisao(e.tag);
+  } catch (err) { mostrarStatus('Não consegui gravar: ' + err.message, 'erro'); btn.disabled = false; }
+}
+function limparQuestao() {
+  $('#enun').value = ''; $('#gab').value = ''; tirarImagem(); st.tipo = ''; st.conf = ''; marcarChips('#chipsTipo', ''); marcarChips('#chipsConf', ''); atualizarDicaTipo();
+  limparResultado(); $('#blocoSite').hidden = true;
+}
+$('#gravar').addEventListener('click', gravar);
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !$('#aba-questao').classList.contains('ativa')) return;
+  if (e.key === 'Enter') { e.preventDefault(); gerar(); }
+  if (e.key.toLowerCase() === 's') { e.preventDefault(); if (!$('#gravar').disabled) gravar(); }
+});
+
+// ---------- fila de cards (arquivo .apkg / reenviar ao Anki) ----------
+function atualizarFila() {
+  const n = fila().length; const f = $('#faixaFila'); const c = config();
+  if (!n) { f.hidden = true; return; }
+  f.hidden = false;
+  f.innerHTML = `<span><b>${plural(n, 'card esperando', 'cards esperando')}</b> para entrar no Anki.</span>` +
+    `<button class="primario" id="baixarApkg">Baixar cards para o Anki (.apkg)</button>` +
+    (c.anki === 'connect' ? '<button class="leve" id="reenviar">Enviar ao Anki aberto</button>' : '') +
+    `<button class="link" id="limparFila">descartar</button>`;
+  $('#baixarApkg').onclick = baixarApkg;
+  if ($('#reenviar')) $('#reenviar').onclick = reenviarFila;
+  $('#limparFila').onclick = () => { if (confirm(`Descartar ${plural(n, 'card', 'cards')} da fila? Eles não vão para o Anki.`)) { salvarFila([]); atualizarFila(); } };
+}
+async function baixarApkg() {
+  const f = fila(); if (!f.length) return; const c = config();
+  try {
+    mostrarStatus('Montando o arquivo do Anki…', 'info');
+    const r = await gerarApkg(f, c.deck || 'Concursos');
+    baixar(`cards-anki-${hojeISO()}.apkg`, r.blob);
+    Dados.gravar('ultimoApkg', f); salvarFila([]); atualizarFila();
+    mostrarStatus(`Arquivo com ${plural(f.length, 'card', 'cards')} baixado. Abra-o (no celular: toque na notificação do download e escolha o Anki; no computador: dois cliques). Os cards entram no baralho "${c.deck || 'Concursos'}".` + (r.avisos.length ? ' ' + r.avisos.join(' ') : ''), 'ok');
+  } catch (e) { mostrarStatus('Não consegui montar o arquivo: ' + e.message, 'erro'); }
+}
+async function reenviarFila() {
+  const f = fila(); if (!f.length) return;
+  try { const a = await enviarAnkiConnect(f); salvarFila([]); atualizarFila(); mostrarStatus(textoEntrega(Object.assign(a, { modo: 'anki' })), 'ok'); }
+  catch (e) { mostrarStatus(e.message, 'erro'); }
+}
+
+// ---------- configuração ----------
+function mostrarConfig() {
+  const c = config();
+  $('#opMotor').innerHTML = Object.entries(MOTORES).map(([id, m]) =>
+    `<label class="opcao"><input type="radio" name="motor" value="${id}" ${c.motor === id ? 'checked' : ''}> <b>${m.nome}</b><small>${m.desc}</small></label>`).join('');
+  $$('input[name=motor]').forEach((r) => r.addEventListener('change', () => { const x = config(); x.motor = r.value; salvarConfig(x); mostrarConfig(); mostrarInfoIA(); }));
+  const m = MOTORES[c.motor];
+  $('#cfgChave').hidden = !m || m.tipo === 'site'; $('#cfgSite').hidden = !m || m.tipo !== 'site';
+  if (m && m.tipo !== 'site') {
+    $('#passosChave').innerHTML = m.passos.map((p) => `<li>${p}</li>`).join('');
+    $('#chave').value = c.chaves[c.motor] || ''; $('#modelo').value = c.modelos[c.motor] || '';
+    $('#modelo').placeholder = c.motor === 'gemini' ? MODELOS_GEMINI[0] + ' (padrão)' : m.padrao ? m.padrao + ' (padrão)' : 'escolha um modelo';
+  }
+  $('#resIA').textContent = '';
+  $('#pesquisa').checked = !!c.pesquisa; $('#site').value = c.site;
+  $$('input[name=anki]').forEach((r) => (r.checked = r.value === c.anki));
+  $('#deck').value = c.deck; $('#cfgConnect').hidden = c.anki !== 'connect';
+  $('#corsLinha').textContent = `"webCorsOriginList": ["http://localhost", "${location.origin}"],`;
+}
+function salvarCampo(fn) { const c = config(); fn(c); salvarConfig(c); }
+$('#chave').addEventListener('change', () => salvarCampo((c) => (c.chaves[c.motor] = $('#chave').value.trim())));
+$('#modelo').addEventListener('change', () => salvarCampo((c) => (c.modelos[c.motor] = $('#modelo').value.trim())));
+$('#pesquisa').addEventListener('change', () => salvarCampo((c) => (c.pesquisa = $('#pesquisa').checked)));
+$('#site').addEventListener('change', () => salvarCampo((c) => (c.site = $('#site').value)));
+$('#deck').addEventListener('change', () => salvarCampo((c) => (c.deck = $('#deck').value.trim() || 'Concursos')));
+$$('input[name=anki]').forEach((r) => r.addEventListener('change', () => { salvarCampo((c) => (c.anki = r.value)); mostrarConfig(); atualizarFila(); }));
+$('#testarIA').addEventListener('click', async () => {
+  const c = config(); c.chaves[c.motor] = $('#chave').value.trim(); salvarConfig(c);
+  $('#resIA').textContent = 'Testando…'; $('#resIA').style.color = '';
+  try { await listarModelos(c.motor, c.chaves[c.motor]); $('#resIA').textContent = '✓ Chave funcionando. Pode ir para a aba Questão.'; $('#resIA').style.color = 'var(--verde)'; mostrarInfoIA(); }
+  catch (e) { $('#resIA').textContent = '✗ A chave não funcionou. Confira se copiou inteira. (' + e.message.split('\n')[0] + ')'; $('#resIA').style.color = 'var(--vermelho)'; }
+});
+$('#listarModelos').addEventListener('click', async () => {
+  const c = config();
+  try { const l = await listarModelos(c.motor, $('#chave').value.trim()); $('#listaModelos').innerHTML = l.map((x) => `<option value="${esc(x)}">`).join(''); $('#resIA').textContent = `${l.length} modelos: clique no campo Modelo para escolher.`; $('#modelo').focus(); }
+  catch (e) { $('#resIA').textContent = e.message; }
+});
+$('#testarAnki').addEventListener('click', async () => {
+  $('#resAnki').textContent = 'Testando…';
+  try { await anki('version'); const id = await idiomaAnki(); $('#resAnki').textContent = `✓ Anki conectado (${id === 'pt' ? 'em português' : 'em inglês'}).`; $('#resAnki').style.color = 'var(--verde)'; }
+  catch (e) { $('#resAnki').textContent = '✗ ' + e.message; $('#resAnki').style.color = 'var(--vermelho)'; }
+});
+$('#copiarCors').addEventListener('click', async () => { await copiar($('#corsLinha').textContent); toast('Linha copiada.'); });
+$$('[data-copiar]').forEach((b) => b.addEventListener('click', async () => { await copiar(b.dataset.copiar); toast('Copiado.'); }));
+function mostrarInfoIA() {
+  const c = config(); const m = MOTORES[c.motor]; const uso = Dados.ler('uso', {});
+  $('#infoIA').textContent = !m ? '' : `IA: ${m.nome}` + (m.tipo !== 'site' ? ` · ${c.modelos[c.motor] || (c.motor === 'gemini' ? MODELOS_GEMINI[0] : m.padrao) || 'sem modelo'}` + (c.pesquisa ? ' · pesquisa ligada' : '') : '') + (uso.dia === hojeISO() ? ` · hoje: ${plural(uso.n, 'geração', 'gerações')}` : '');
+  $('#avisoInicio').hidden = !!c.motor;
+}
+
+// ---------- dados: exportar, cópia de segurança, importar ----------
+const COLUNAS = [['data', 'Data'], ['disciplina', 'Disciplina'], ['assunto', 'Assunto'], ['banca', 'Banca'], ['enunciado', 'Enunciado'], ['tipo_erro', 'Tipo de erro'],
+  ['resposta', 'Resposta'], ['confianca', 'Confiança'], ['virou_flashcard', 'Virou flashcard'], ['tag', 'Tag'], ['comentario', 'Comentário']];
+function csvCampo(v) { return '"' + String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }
+$('#expCsv').addEventListener('click', () => {
+  const l = erros(); if (!l.length) { $('#resDados').textContent = 'Ainda não há erros gravados.'; return; }
+  const linhas = [COLUNAS.map((c) => csvCampo(c[1])).join(';')].concat(l.map((e) => COLUNAS.map(([k]) => csvCampo(k === 'data' ? br(e.data) : e[k])).join(';')));
+  baixar(`meus_erros-${hojeISO()}.csv`, '﻿' + linhas.join('\r\n'), 'text/csv;charset=utf-8');
+  $('#resDados').textContent = `${plural(l.length, 'erro baixado', 'erros baixados')} (abre no Excel).`;
+});
+$('#expBackup').addEventListener('click', () => {
+  const b = { app: 'estudo-erros', versao: VERSAO, exportado: new Date().toISOString(), erros: erros(), tax: Dados.ler('tax', []), fila: fila() };
+  baixar(`estudo-copia-${hojeISO()}.json`, JSON.stringify(b), 'application/json');
+  $('#resDados').textContent = 'Cópia de segurança baixada. Guarde-a (Drive, e-mail…) — a chave da IA não vai junto.';
+});
+function lerCsv(t) {
+  const linhas = []; let campo = '', linha = [], aspas = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (aspas) { if (ch === '"') { if (t[i + 1] === '"') { campo += '"'; i++; } else aspas = false; } else campo += ch; }
+    else if (ch === '"') aspas = true; else if (ch === ';') { linha.push(campo); campo = ''; }
+    else if (ch === '\n') { linha.push(campo); linhas.push(linha); linha = []; campo = ''; } else if (ch !== '\r') campo += ch;
+  }
+  if (campo || linha.length) { linha.push(campo); linhas.push(linha); }
+  return linhas;
+}
+$('#impBackup').addEventListener('change', async (ev) => {
+  const arq = ev.target.files[0]; ev.target.value = ''; if (!arq) return;
+  try {
+    const t = (await arq.text()).replace(/^﻿/, ''); const atuais = erros(); let novos = [];
+    const chave = (e) => [e.data, e.assunto, e.enunciado].join('|');
+    const tem = new Set(atuais.map(chave));
+    if (/^\s*\{/.test(t)) {
+      const b = JSON.parse(t); if (!Array.isArray(b.erros)) throw new Error('não é uma cópia deste app');
+      novos = b.erros.filter((e) => !tem.has(chave(e)));
+      const tax = Dados.ler('tax', []); for (const x of b.tax || []) if (!tax.some((y) => y.tag === x.tag)) tax.push(x); Dados.gravar('tax', tax);
+    } else {
+      const ls = lerCsv(t); const cab = ls.shift().map((x) => x.trim());
+      const idx = Object.fromEntries(COLUNAS.map(([k, n]) => [k, cab.indexOf(n)]));
+      if (idx.assunto < 0) throw new Error('não reconheci as colunas (use o meus_erros.csv deste app)');
+      for (const r of ls) {
+        if (!r.some((x) => x.trim())) continue;
+        const e = { id: idNovo() }; for (const [k] of COLUNAS) e[k] = idx[k] >= 0 ? (r[idx[k]] || '').trim() : '';
+        e.data = lerDataBR(e.data); e.confianca = +e.confianca || 0; e.tag = normalizarTag(e.tag);
+        if (!tem.has(chave(e))) { novos.push(e); tem.add(chave(e)); }
+      }
+    }
+    salvarErros(atuais.concat(novos));
+    $('#resDados').textContent = `${plural(novos.length, 'erro importado', 'erros importados')} (os repetidos foram ignorados).`; atualizarContadorRev();
+  } catch (e) { $('#resDados').textContent = 'Não consegui importar: ' + e.message; }
+});
+$('#apagarTudo').addEventListener('click', () => {
+  if (!confirm('Apagar TODOS os erros, revisões e a configuração deste navegador? Não dá para desfazer.')) return;
+  if (prompt('Para confirmar, digite APAGAR') !== 'APAGAR') return;
+  Dados.apagarTudo(); location.reload();
+});
+
+// ---------- painel: eventos ----------
+$$('#periodos button').forEach((b) => b.addEventListener('click', () => { periodo = +b.dataset.d; mostrarPainel(); }));
+$('#revisarAgora').addEventListener('click', () => abrirRevisao(null));
+$('#sairRev').addEventListener('click', fecharRevisao);
+$('#revMostrar').addEventListener('click', mostrarRespostaRev);
+$('#revAcertei').addEventListener('click', () => responderAtual(true));
+$('#revErrei').addEventListener('click', () => responderAtual(false));
+$('#revPular').addEventListener('click', () => responderAtual(null));
+
+// ---------- início ----------
+window.addEventListener('beforeunload', (e) => { if (st.resultado && !st.gravado) { e.preventDefault(); e.returnValue = ''; } });
+(function iniciar() {
+  const c = config(); if (!Dados.ler('config', null)) salvarConfig(c);
+  mostrarInfoIA(); atualizarFila(); atualizarContadorRev(); carregarRegras().catch(() => {});
+  if (!c.motor) irPara('config');
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+let tRedim; window.addEventListener('resize', () => { clearTimeout(tRedim); tRedim = setTimeout(() => { if ($('#aba-painel').classList.contains('ativa') && !$('#dash').hidden) mostrarPainel(); }, 200); });

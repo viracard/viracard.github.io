@@ -1,0 +1,12 @@
+{
+  "name": "Estudo — Erros de concurso",
+  "short_name": "Estudo",
+  "description": "Registre as questões que errou: a IA explica e cria flashcards para o Anki.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#2563eb",
+  "lang": "pt-BR",
+  "icons": [{ "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

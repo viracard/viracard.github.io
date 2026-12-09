@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudo — Erros de concurso</title>
+<meta name="description" content="Registre as questões que você errou: a IA explica, você confere e o app cria flashcards para o Anki. Grátis.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca">Estudo <span>· erros de concurso</span></div>
+  <nav class="abas" role="tablist">
+    <button data-aba="questao" class="ativa">Questão</button>
+    <button data-aba="painel">Painel <span id="contRev" class="bolinha" hidden></span></button>
+    <button data-aba="config">Configuração</button>
+    <button data-aba="ajuda">Ajuda</button>
+  </nav>
+</header>
+
+<main>
+<!-- ======================= QUESTÃO ======================= -->
+<section id="aba-questao" class="aba ativa">
+  <div id="avisoInicio" class="faixa info" hidden>
+    Primeira vez aqui? Escolha a IA na aba <a href="#" data-ir="config">Configuração</a> (leva 2 minutos, é grátis).
+  </div>
+  <div class="modos">
+    <button id="modoQ" class="modo sel">● Registrar questão errada + criar flashcards da questão</button>
+    <button id="modoA" class="modo">○ Criar flashcards de um assunto</button>
+  </div>
+  <div id="faixaFila" class="faixa aviso" hidden></div>
+
+  <div class="colunas">
+    <div class="col">
+      <div class="cartao">
+        <h3><b class="num">1</b> <span id="tEnun">Enunciado da questão</span> <small id="dEnun">cole o texto ou um print (Ctrl+V)</small></h3>
+        <textarea id="enun" rows="8" placeholder="Cole aqui o enunciado (com as alternativas)…"></textarea>
+        <div class="linha-img">
+          <label class="botao leve"><input type="file" id="arqImg" accept="image/*" hidden>📷 Anexar print</label>
+          <span id="imgInfo" class="dica"></span>
+          <button id="tirarImg" class="link" hidden>remover imagem</button>
+        </div>
+        <img id="imgPrev" alt="" hidden>
+      </div>
+      <div class="cartao">
+        <h3><b class="num">2</b> <span id="tGab">Gabarito</span> <small id="dGab">e, se quiser, o comentário do professor</small></h3>
+        <textarea id="gab" rows="3" placeholder="Ex.: B — e o comentário, se tiver"></textarea>
+      </div>
+      <div class="cartao" id="etapa3">
+        <h3><b class="num">3</b> Classifique o erro</h3>
+        <div class="rotulo">Tipo de erro</div>
+        <div class="chips" id="chipsTipo">
+          <button data-v="Desconhecimento">Desconhecimento</button>
+          <button data-v="Desatenção">Desatenção</button>
+          <button data-v="Pegadinha da banca">Pegadinha da banca</button>
+          <button data-v="Interpretação">Interpretação</button>
+        </div>
+        <div class="rotulo">Confiança <small>(1 = chute, 5 = tinha certeza)</small></div>
+        <div class="chips" id="chipsConf">
+          <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button>
+        </div>
+        <div class="rotulo">Banca <small>(opcional)</small></div>
+        <input id="banca" placeholder="QConcursos">
+        <p id="dicaTipo" class="dica"></p>
+      </div>
+      <button id="gerar" class="primario grande">Gerar resposta e cards</button>
+      <div id="blocoSite" class="cartao" hidden>
+        <p class="dica">Sem chave: o pedido foi copiado. Cole na IA do site, envie, copie a resposta inteira e cole aqui:</p>
+        <textarea id="respSite" rows="4" placeholder='Cole a resposta da IA aqui (começa com "{")'></textarea>
+        <div class="linha-botoes"><button id="abrirSite" class="leve">Abrir o site de novo</button><button id="carregarSite" class="primario">Carregar resposta</button></div>
+      </div>
+      <div id="status" class="status"></div>
+      <div id="infoIA" class="dica"></div>
+    </div>
+
+    <div class="col">
+      <div class="cartao" id="conferir">
+        <h3><b class="num">4</b> Confira e edite antes de gravar <button id="verJson" class="link direita">ver resposta da IA</button></h3>
+        <div id="vazio" class="vazio">Aqui aparece o que a IA escreveu. Você confere, corrige se precisar e grava.</div>
+        <div id="formRes" hidden>
+          <div id="alerta" class="faixa aviso" hidden></div>
+          <div class="grade2">
+            <label>Disciplina <input id="fDisc"><small id="sDisc"></small></label>
+            <label>Etiqueta <input id="fTag"><small id="sTag"></small></label>
+          </div>
+          <label>Assunto <input id="fAss"><small id="sAss"></small></label>
+          <div id="camposQ">
+            <label>Resposta <input id="fResp"></label>
+            <label>Resumo do enunciado <textarea id="fRes" rows="2"></textarea></label>
+            <label>Comentário <textarea id="fCom" rows="5"></textarea></label>
+          </div>
+          <div class="titulo-cards"><b id="tCards">Flashcards</b> <small>desmarque os que não quiser; dá para editar o texto</small></div>
+          <div id="cards"></div>
+          <button id="addCard" class="link">+ adicionar card</button>
+          <pre id="json" hidden></pre>
+        </div>
+      </div>
+      <button id="gravar" class="verde grande" disabled>Confirmar e gravar</button>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= PAINEL ======================= -->
+<section id="aba-painel" class="aba">
+  <div id="dash">
+    <div class="cartao cab">
+      <h2 id="olaPainel">Veja como está o seu desempenho</h2>
+      <div class="periodos" id="periodos">
+        <button data-d="1">Hoje</button><button data-d="7">7 dias</button><button data-d="30" class="sel">30 dias</button><button data-d="90">90 dias</button><button data-d="0">Sempre</button>
+      </div>
+    </div>
+    <div class="tiles">
+      <div class="cartao tile"><b id="tTotal">0</b><span>Erros registrados</span></div>
+      <div class="cartao tile"><b id="tDesc">0</b><span id="tDescCap">Por desconhecimento</span></div>
+      <div class="cartao tile"><b id="tConf">–</b><span>Confiança média (1 a 5)</span></div>
+      <div class="cartao tile rev"><div><b id="tRev">0</b><span id="tRevCap">Para revisar hoje</span></div><button id="revisarAgora" class="primario">Revisar agora</button></div>
+    </div>
+    <div class="graficos">
+      <div class="cartao"><h3>Índice de aprendizado</h3><div id="gAprend"></div></div>
+      <div class="cartao"><h3>Tipos de erro</h3><div id="gTipos"></div></div>
+      <div class="cartao largo"><h3 id="tHist">Erros registrados por dia</h3><div id="gHist"></div></div>
+    </div>
+    <div class="cartao" id="txtPainel"></div>
+  </div>
+  <div id="revisao" hidden>
+    <div class="cartao">
+      <button id="sairRev" class="link">← voltar ao painel</button>
+      <h2 id="revTitulo">Revisão</h2>
+      <div id="revInfo" class="dica"></div>
+      <div id="revCorpo" class="rev-corpo"></div>
+      <div class="linha-botoes" id="revBotoes">
+        <button id="revMostrar" class="primario">Mostrar resposta</button>
+        <button id="revAcertei" class="verde" hidden>✓ Acertei</button>
+        <button id="revErrei" class="vermelho" hidden>✗ Errei</button>
+        <button id="revPular" class="leve">Pular</button>
+      </div>
+      <p class="dica">Tente responder de cabeça antes de mostrar a resposta. Acertou 3 vezes seguidas (7, 21 e 60 dias depois)? O erro fica consolidado.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= CONFIGURAÇÃO ======================= -->
+<section id="aba-config" class="aba">
+  <div class="cartao">
+    <h2>1. Qual IA vai te ajudar?</h2>
+    <div class="opcoes" id="opMotor"></div>
+    <div id="cfgChave">
+      <ol class="passos" id="passosChave"></ol>
+      <div class="linha-botoes">
+        <input id="chave" type="password" placeholder="Cole a chave aqui" autocomplete="off">
+        <button id="testarIA" class="leve">Testar</button>
+      </div>
+      <div id="resIA" class="dica"></div>
+      <details>
+        <summary>Opções avançadas</summary>
+        <label>Modelo <input id="modelo" list="listaModelos" placeholder="deixe vazio para o padrão"></label>
+        <datalist id="listaModelos"></datalist>
+        <button id="listarModelos" class="link">listar modelos disponíveis</button>
+        <label class="check"><input type="checkbox" id="pesquisa"> Pedir para a IA pesquisar na internet (mais lento, mais preciso)</label>
+      </details>
+      <p class="dica">A chave fica guardada só neste navegador, neste aparelho. Não compartilhe a sua.</p>
+    </div>
+    <div id="cfgSite" hidden>
+      <label>Qual site <select id="site">
+        <option value="https://gemini.google.com/app">Gemini (gemini.google.com)</option>
+        <option value="https://chatgpt.com/">ChatGPT (chatgpt.com)</option>
+        <option value="https://claude.ai/new">Claude (claude.ai)</option>
+        <option value="https://chat.deepseek.com/">DeepSeek (chat.deepseek.com)</option>
+        <option value="https://copilot.microsoft.com/">Copilot (copilot.microsoft.com)</option>
+        <option value="https://www.perplexity.ai/">Perplexity (perplexity.ai)</option>
+      </select></label>
+      <p class="dica">O app copia o pedido e abre o site; você cola, envia, copia a resposta e volta. Funciona no celular também.</p>
+    </div>
+  </div>
+
+  <div class="cartao">
+    <h2>2. Flashcards no Anki</h2>
+    <div class="opcoes">
+      <label class="opcao"><input type="radio" name="anki" value="connect"> <b>Direto no Anki do computador</b> <small>os cards entram no Anki aberto, sem importar nada</small></label>
+      <label class="opcao"><input type="radio" name="anki" value="arquivo"> <b>Arquivo para o Anki</b> <small>celular, ou se não usa o Anki ainda: você baixa um arquivo .apkg e abre no Anki</small></label>
+    </div>
+    <label>Nome do baralho <input id="deck" placeholder="Concursos"></label>
+    <div id="cfgConnect" hidden>
+      <ol class="passos">
+        <li>No Anki do computador: <b>Ferramentas › Complementos › Obter complementos</b>, cole <code>2055492159</code> <button class="link" data-copiar="2055492159">copiar</button> e reinicie o Anki.</li>
+        <li>Ainda em <b>Ferramentas › Complementos</b>, selecione <b>AnkiConnect</b> e clique em <b>Configuração</b>. Troque a linha <code>"webCorsOriginList"</code> por esta e clique em OK:
+          <pre id="corsLinha"></pre><button class="link" id="copiarCors">copiar a linha</button></li>
+        <li>Reinicie o Anki, deixe-o aberto e clique em <b>Testar o Anki</b>. Se o navegador perguntar sobre acessar dispositivos da rede local, clique em <b>Permitir</b>.</li>
+      </ol>
+      <button id="testarAnki" class="leve">Testar o Anki</button> <span id="resAnki" class="dica"></span>
+    </div>
+  </div>
+
+  <div class="cartao">
+    <h2>3. Seus dados</h2>
+    <p class="dica">Seus erros ficam guardados neste navegador, neste aparelho. Faça uma cópia de segurança de vez em quando (e para levar para outro aparelho).</p>
+    <div class="linha-botoes quebra">
+      <button id="expCsv" class="leve">Baixar meus erros (Excel)</button>
+      <button id="expBackup" class="leve">Baixar cópia de segurança</button>
+      <label class="botao leve"><input type="file" id="impBackup" accept=".json,.csv,text/csv,application/json" hidden>Restaurar cópia / importar CSV</label>
+    </div>
+    <div id="resDados" class="dica"></div>
+    <details><summary>Apagar tudo</summary>
+      <p class="dica">Apaga os erros, as revisões e a configuração deste navegador. Não dá para desfazer: baixe a cópia de segurança antes.</p>
+      <button id="apagarTudo" class="vermelho">Apagar tudo deste navegador</button>
+    </details>
+  </div>
+</section>
+
+<!-- ======================= AJUDA ======================= -->
+<section id="aba-ajuda" class="aba">
+  <div class="cartao texto">
+    <h2>Como usar</h2>
+    <ol>
+      <li><b>Errou uma questão?</b> Na aba Questão, cole o enunciado (ou um print) e o gabarito.</li>
+      <li>Diga o <b>tipo de erro</b> e o quanto você tinha <b>certeza</b>.</li>
+      <li>Clique em <b>Gerar</b>. A IA resume, explica por que a certa está certa e qual detalhe a banca trocou.</li>
+      <li><b>Confira</b> (a IA pode errar!), corrija se precisar e clique em <b>Confirmar e gravar</b>.</li>
+      <li>Erro de <b>Desconhecimento</b> vira flashcard. Os outros tipos só ficam registrados para o Painel.</li>
+    </ol>
+    <h3>Flashcards de um assunto</h3>
+    <p>Não errou nada, só quer estudar um tema? Clique em <b>Criar flashcards de um assunto</b>, cole o tema, um trecho de lei ou seu resumo, e diga (se quiser) o que destacar.</p>
+    <h3>Painel e revisão</h3>
+    <p>O Painel mostra onde você mais erra. Cada erro volta para revisão 7, 21 e 60 dias depois; acertou nas três, fica consolidado. Errou de novo? Ele recomeça e aparece primeiro.</p>
+    <h3>Anki</h3>
+    <p><b>No computador:</b> os cards podem entrar direto no Anki aberto (veja a Configuração). <b>No celular:</b> os cards ficam numa fila; toque em <b>Baixar cards para o Anki</b> e abra o arquivo no AnkiDroid ou AnkiMobile.</p>
+    <h3>Privacidade</h3>
+    <p>Este site não tem servidor nem conta: tudo fica no seu navegador. O texto da questão vai só para a IA que você escolheu. Se limpar os dados do navegador, seus erros somem: baixe a cópia de segurança.</p>
+    <h3>Instalar como app</h3>
+    <p>No celular: menu do navegador › <b>Adicionar à tela inicial</b>. No computador (Chrome/Edge): ícone de instalar na barra de endereço.</p>
+  </div>
+</section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/sql-wasm.js"></script>
+<script src="js/util.js"></script>
+<script src="js/ia.js"></script>
+<script src="js/anki.js"></script>
+<script src="js/painel.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
