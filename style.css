@@ -164,3 +164,44 @@ summary { cursor: pointer; color: var(--cinza); }
 
 .info-painel { margin-left: 12px; }
 @media (max-width: 600px) { .info-painel { display: block; margin: 8px 0 0; } }
+
+/* ---- botões de modo: texto curto no celular ---- */
+.modo .curto { display: none; }
+@media (max-width: 600px) {
+  .modos { flex-direction: row; }
+  .modo .longo { display: none; }
+  .modo .curto { display: inline; }
+}
+
+/* ---- boas-vindas ---- */
+.boas-vindas { border-color: #bcd3fb; background: linear-gradient(180deg, #f5f9ff, #fff); }
+.boas-vindas h2 { font-size: 22px; }
+.tres-passos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 6px 0 12px; }
+.tres-passos div { display: flex; gap: 10px; align-items: flex-start; }
+.tres-passos b { background: var(--azul); color: #fff; border-radius: 50%; min-width: 28px; height: 28px; display: grid; place-items: center; }
+@media (max-width: 700px) { .tres-passos { grid-template-columns: 1fr; } }
+
+/* ---- meus erros ---- */
+.filtros { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+@media (max-width: 700px) { .filtros { grid-template-columns: 1fr; } }
+.erro { padding: 0; margin-bottom: 8px; }
+.erro-cab { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; padding: 12px 14px; cursor: pointer; }
+.erro-cab:hover { background: #f8fafc; }
+.erro-data { color: var(--cinza); font-size: 13px; }
+.erro-tit b { display: block; }
+.erro-tit small { color: var(--cinza); }
+.estado { color: #fff; font-size: 12px; border-radius: 10px; padding: 2px 9px; white-space: nowrap; }
+.erro.aberto { border-color: var(--azul); }
+.erro-det { padding: 0 14px 14px; border-top: 1px solid var(--borda); }
+.vermelho-txt { color: var(--vermelho); }
+@media (max-width: 600px) { .erro-cab { grid-template-columns: 44px 1fr; } .estado { grid-column: 2; justify-self: start; } }
+
+/* ---- rodapé ---- */
+.rodape { text-align: center; color: var(--cinza); font-size: 13px; padding: 10px 16px 28px; }
+.rodape a { color: var(--azul); }
+@media (max-width: 600px) {
+  .abas button { padding-left: 7px; padding-right: 7px; font-size: 14px; }
+  .marca span { display: none; }
+}
+.abas .curto { display: none; }
+@media (max-width: 600px) { .abas .longo { display: none; } .abas .curto { display: inline; } }

@@ -8,6 +8,7 @@ function irPara(aba, manterRevisao) {
   $$('.aba').forEach((s) => s.classList.toggle('ativa', s.id === 'aba-' + aba));
   if (aba === 'painel' && !manterRevisao) { $('#revisao').hidden = true; $('#dash').hidden = false; carregarPainel(false); }
   if (aba === 'config') mostrarConfig();
+  if (aba === 'erros') mostrarErros();
 }
 $$('.abas button').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.aba)));
 $$('[data-ir]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); irPara(a.dataset.ir); }));
@@ -19,8 +20,8 @@ function definirModo(assunto) {
   if (st.resultado && !st.gravado && !confirm('Há um resultado ainda não gravado. Trocar de modo e descartá-lo?')) return;
   st.modoAssunto = assunto;
   $('#modoQ').classList.toggle('sel', !assunto); $('#modoA').classList.toggle('sel', assunto);
-  $('#modoQ').textContent = (assunto ? '○' : '●') + '  Registrar questão errada + criar flashcards da questão';
-  $('#modoA').textContent = (assunto ? '●' : '○') + '  Criar flashcards de um assunto';
+  $('#modoQ').innerHTML = (assunto ? '○' : '●') + '&nbsp; <span class="longo">Registrar questão errada + criar flashcards da questão</span><span class="curto">Questão errada</span>';
+  $('#modoA').innerHTML = (assunto ? '●' : '○') + '&nbsp; <span class="longo">Criar flashcards de um assunto</span><span class="curto">Assunto</span>';
   $('#tEnun').textContent = assunto ? 'Assunto ou texto para estudar' : 'Enunciado da questão';
   $('#dEnun').textContent = assunto ? 'tema, trecho de lei, resumo ou print' : 'cole o texto ou um print (Ctrl+V)';
   $('#enun').placeholder = assunto ? 'Ex.: Lei 8.112/90 — estágio probatório e estabilidade (ou cole o texto da lei / seu resumo)' : 'Cole aqui o enunciado (com as alternativas)…';
@@ -114,7 +115,7 @@ $('#abrirSite').addEventListener('click', () => window.open(config().site, '_bla
 
 // ---------- conferência ----------
 function limparResultado() {
-  st.resultado = null; st.bruto = ''; st.gravado = false;
+  st.resultado = null; st.bruto = ''; st.gravado = false; st.exemplo = false;
   $('#formRes').hidden = true; $('#vazio').hidden = false; $('#gravar').disabled = true; $('#cards').innerHTML = ''; $('#json').hidden = true;
 }
 function mostrarGerado(texto, origem, an) {
@@ -169,6 +170,7 @@ $('#verJson').addEventListener('click', () => { if (st.bruto) $('#json').hidden 
 // ---------- gravar ----------
 async function gravar() {
   const r = st.resultado; if (!r || st.gravado) return;
+  if (st.exemplo) { mostrarStatus('Isto é só um exemplo: nada foi gravado. Para usar de verdade, escolha a IA na Configuração e cole uma questão sua.', 'info'); return; }
   const l = { disciplina: $('#fDisc').value.trim(), assunto: $('#fAss').value.trim(), tag: normalizarTag($('#fTag').value), resposta: $('#fResp').value.trim(), enunciado: $('#fRes').value.trim(), comentario: $('#fCom').value.trim() };
   if (!l.disciplina || !l.assunto || !l.tag) { mostrarStatus('Preencha disciplina, assunto e etiqueta antes de gravar.', 'aviso'); return; }
   const usados = geraCards() ? r.cards.filter((c) => c.usar && c.frente.trim()) : [];
@@ -196,7 +198,7 @@ async function gravar() {
     if (cfgPlanilha().usar) mostrarStatus('Gravado neste aparelho. Enviando para a planilha…', 'info');
     const plan = await sincronizarPlanilha(); cachePainel = null;
     mostrarStatus(`Erro nº ${lista.length} gravado.` + (a ? ' ' + textoEntrega(a) : '') + plan + (antes ? ` Atenção: você já tinha ${plural(antes, 'erro', 'erros')} em "${separarAssunto(e.assunto).principal}".` : ''), (a && a.modo === 'fila') || /ficou guardada|ficaram guardadas/.test(plan) ? 'aviso' : 'ok');
-    toast('Gravado.'); limparQuestao(); atualizarFila(); atualizarContadorRev();
+    toast('Gravado.'); limparQuestao(); atualizarFila(); atualizarContadorRev(); avisoBackup();
     if (antes && montarFila(e.tag).length && confirm(`Você já errou ${plural(antes, 'vez', 'vezes')} neste assunto. Fazer uma revisão rápida dos erros antigos dele agora?`)) abrirRevisao(e.tag);
   } catch (err) { mostrarStatus('Não consegui gravar: ' + err.message, 'erro'); btn.disabled = false; }
 }
@@ -229,7 +231,7 @@ async function baixarApkg() {
   try {
     mostrarStatus('Montando o arquivo do Anki…', 'info');
     const r = await gerarApkg(f, c.deck || 'Concursos');
-    baixar(`cards-anki-${hojeISO()}.apkg`, r.blob);
+    baixar(`viracard-cards-${hojeISO()}.apkg`, r.blob);
     Dados.gravar('ultimoApkg', f); salvarFila([]); atualizarFila();
     mostrarStatus(`Arquivo com ${plural(f.length, 'card', 'cards')} baixado. Abra-o (no celular: toque na notificação do download e escolha o Anki; no computador: dois cliques). Os cards entram no baralho "${c.deck || 'Concursos'}".` + (r.avisos.length ? ' ' + r.avisos.join(' ') : ''), 'ok');
   } catch (e) { mostrarStatus('Não consegui montar o arquivo: ' + e.message, 'erro'); }
@@ -334,7 +336,8 @@ $$('[data-copiar]').forEach((b) => b.addEventListener('click', async () => { awa
 function mostrarInfoIA() {
   const c = config(); const m = MOTORES[c.motor]; const uso = Dados.ler('uso', {});
   $('#infoIA').textContent = !m ? '' : `IA: ${m.nome}` + (m.tipo !== 'site' ? ` · ${c.modelos[c.motor] || (c.motor === 'gemini' ? MODELOS_GEMINI[0] : m.padrao) || 'sem modelo'}` + (c.pesquisa ? ' · pesquisa ligada' : '') : '') + (uso.dia === hojeISO() ? ` · hoje: ${plural(uso.n, 'geração', 'gerações')}` : '');
-  $('#avisoInicio').hidden = !!c.motor;
+  $('#avisoInicio').hidden = !!c.motor || !$('#boasVindas').hidden;
+  if (c.motor) $('#boasVindas').hidden = true;
 }
 
 // ---------- dados: exportar, cópia de segurança, importar ----------
@@ -344,12 +347,13 @@ function csvCampo(v) { return '"' + String(v ?? '').replace(/"/g, '""').replace(
 $('#expCsv').addEventListener('click', () => {
   const l = erros(); if (!l.length) { $('#resDados').textContent = 'Ainda não há erros gravados.'; return; }
   const linhas = [COLUNAS.map((c) => csvCampo(c[1])).join(';')].concat(l.map((e) => COLUNAS.map(([k]) => csvCampo(k === 'data' ? br(e.data) : e[k])).join(';')));
-  baixar(`meus_erros-${hojeISO()}.csv`, '﻿' + linhas.join('\r\n'), 'text/csv;charset=utf-8');
+  baixar(`viracard-meus-erros-${hojeISO()}.csv`, '﻿' + linhas.join('\r\n'), 'text/csv;charset=utf-8');
   $('#resDados').textContent = `${plural(l.length, 'erro baixado', 'erros baixados')} (abre no Excel).`;
 });
 $('#expBackup').addEventListener('click', () => {
   const b = { app: 'estudo-erros', versao: VERSAO, exportado: new Date().toISOString(), erros: erros(), tax: Dados.ler('tax', []), fila: fila() };
-  baixar(`estudo-copia-${hojeISO()}.json`, JSON.stringify(b), 'application/json');
+  baixar(`viracard-copia-${hojeISO()}.json`, JSON.stringify(b), 'application/json');
+  Dados.gravar('backup', { n: erros().length, data: hojeISO() }); avisoBackup();
   $('#resDados').textContent = 'Cópia de segurança baixada. Guarde-a (Drive, e-mail…) — a chave da IA não vai junto.';
 });
 function lerCsv(t) {
@@ -408,8 +412,8 @@ $('#revPular').addEventListener('click', () => responderAtual(null));
 window.addEventListener('beforeunload', (e) => { if (st.resultado && !st.gravado) { e.preventDefault(); e.returnValue = ''; } });
 (function iniciar() {
   const c = config(); if (!Dados.ler('config', null)) salvarConfig(c);
-  mostrarInfoIA(); atualizarFila(); atualizarContadorRev(); carregarRegras().catch(() => {});
-  if (!c.motor) irPara('config');
+  $('#boasVindas').hidden = !!c.motor || erros().length > 0;
+  mostrarInfoIA(); atualizarFila(); atualizarContadorRev(); avisoBackup(); carregarRegras().catch(() => {});
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 let tRedim; window.addEventListener('resize', () => { clearTimeout(tRedim); tRedim = setTimeout(() => { if ($('#aba-painel').classList.contains('ativa') && !$('#dash').hidden) mostrarPainel(); }, 200); });
@@ -419,4 +423,45 @@ let tRedim; window.addEventListener('resize', () => { clearTimeout(tRedim); tRed
   const instalado = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   $('#avisoIos').hidden = !ios || instalado || Dados.ler('avisoIosVisto', false);
   $('#fecharIos').addEventListener('click', () => { Dados.gravar('avisoIosVisto', true); $('#avisoIos').hidden = true; });
+})();
+
+// ---------- boas-vindas e exemplo pronto (primeira visita) ----------
+const EXEMPLO = {
+  enun: '(TRT – adaptada) Segundo a Constituição Federal, o servidor público estável só perderá o cargo:\nA) em virtude de sentença judicial, ainda que não transitada em julgado;\nB) mediante processo administrativo em que lhe seja assegurada ampla defesa;\nC) por decisão fundamentada da chefia imediata.\n\nMarquei A.',
+  gab: 'B',
+  resposta: JSON.stringify({ linha: { disciplina: 'Direito Constitucional', assunto: 'Servidores públicos - perda do cargo do estável', enunciado: 'Hipóteses em que o servidor estável perde o cargo (marcou A: sentença não transitada).', resposta: 'B — processo administrativo com ampla defesa', tag: 'const::servidores',
+    comentario: 'CF, art. 41, §1º: o estável só perde o cargo por (I) sentença judicial TRANSITADA EM JULGADO, (II) processo administrativo com ampla defesa ou (III) avaliação periódica de desempenho, na forma de lei complementar. A banca tirou o "transitada em julgado" da alternativa A, e a C inventa uma hipótese (decisão da chefia) que não existe.' },
+    cards: [{ tipo: 'Cloze', frente: 'O servidor estável só perde o cargo por sentença judicial {{c1::transitada em julgado}}.', verso: 'CF, art. 41, §1º, I' },
+      { tipo: 'Cloze', frente: 'O servidor estável também perde o cargo por {{c1::processo administrativo}} em que lhe seja assegurada {{c2::ampla defesa}}.', verso: 'CF, art. 41, §1º, II' },
+      { tipo: 'Cloze', frente: 'A terceira hipótese de perda do cargo do estável é a {{c1::avaliação periódica de desempenho}}, na forma de {{c2::lei complementar}}.', verso: 'CF, art. 41, §1º, III' },
+      { tipo: 'Básico', frente: 'Sentença transitada × não transitada: qual faz o servidor estável perder o cargo?', verso: 'Só a transitada em julgado (CF, art. 41, §1º, I).' }], alerta: '' }),
+};
+function mostrarExemplo() {
+  if (st.resultado && !st.gravado && !st.exemplo && !confirm('Há um resultado ainda não gravado. Trocar pelo exemplo?')) return;
+  definirModo(false); limparQuestao();
+  $('#enun').value = EXEMPLO.enun; $('#gab').value = EXEMPLO.gab;
+  st.tipo = 'Desconhecimento'; st.conf = '4'; marcarChips('#chipsTipo', st.tipo); marcarChips('#chipsConf', st.conf); atualizarDicaTipo();
+  mostrarGerado(EXEMPLO.resposta, { motor: 'exemplo', modelo: '' }, analisarResposta(EXEMPLO.resposta, 'Desconhecimento'));
+  st.exemplo = true;
+  mostrarStatus('Exemplo: à esquerda, o que você cola; à direita, o que a IA devolve para você conferir. Os cards vão para o Anki quando você grava. Gostou? Clique em "Começar" para escolher a IA.', 'info');
+  $('#conferir').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('#verExemplo').addEventListener('click', mostrarExemplo);
+$('#comecar').addEventListener('click', () => { if (st.exemplo) limparQuestao(); irPara('config'); });
+
+// ---------- lembrete de cópia de segurança (a cada 20 erros, se não usa a planilha) ----------
+function avisoBackup() {
+  const f = $('#faixaBackup'); const n = erros().length; const b = Dados.ler('backup', { n: 0 });
+  if (planilhaConectada() || n - (b.n || 0) < 20) { f.hidden = true; return; }
+  f.hidden = false;
+  f.innerHTML = `<span><b>${n} erros guardados só neste navegador.</b> Se o navegador for limpo, eles somem. Baixe uma cópia de segurança e guarde no Drive ou no e-mail.</span>` +
+    '<button class="primario" id="backupAgora">Baixar cópia agora</button><button class="link" id="backupDepois">depois</button>';
+  $('#backupAgora').onclick = () => $('#expBackup').click();
+  $('#backupDepois').onclick = () => { Dados.gravar('backup', Object.assign({}, b, { n: n - 10 })); f.hidden = true; };   // lembra de novo daqui a 10 erros
+}
+// link de contato (e-mail com assunto e dados básicos do aparelho já preenchidos, sem chaves)
+(function contato() {
+  const corpo = `Conte aqui o problema ou a ideia:\n\n\n---\nViraCard ${VERSAO} · ${navigator.userAgent}`;
+  const href = `mailto:${CONTATO}?subject=${encodeURIComponent('ViraCard: problema ou sugestão')}&body=${encodeURIComponent(corpo)}`;
+  ['#linkContato', '#linkContato2'].forEach((s) => { const a = $(s); if (a) a.href = href; });
 })();

@@ -2,7 +2,9 @@
 // ===== utilidades gerais, dados guardados no navegador e taxonomia =====
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
-const VERSAO = 'web-1.0';
+const VERSAO = 'web-1.1';
+// contato para os usuários mandarem problemas e sugestões
+const CONTATO = 'rangelcorreiaconcursos@gmail.com';
 
 // ---- armazenamento (localStorage, tudo com prefixo ee.) ----
 const Dados = {

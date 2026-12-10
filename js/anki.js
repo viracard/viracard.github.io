@@ -102,9 +102,9 @@ CREATE INDEX ix_cards_nid on cards (nid); CREATE INDEX ix_cards_sched on cards (
   const css = '.card { font-family: arial; font-size: 20px; text-align: center; color: black; background-color: white; }\n.cloze { font-weight: bold; color: blue; }\n.nightMode .cloze { color: lightblue; }';
   const base = { mod: seg, usn: -1, sortf: 0, did, css, latexPre, latexPost: '\\end{document}', latexsvg: false, tags: [], vers: [], req: [[0, 'any', [0]]] };
   const models = {
-    [ID_BASICO]: Object.assign({}, base, { id: ID_BASICO, name: 'Estudo Concurso - Básico', type: 0, flds: [campo('Frente', 0), campo('Verso', 1)],
+    [ID_BASICO]: Object.assign({}, base, { id: ID_BASICO, name: 'ViraCard - Básico', type: 0, flds: [campo('Frente', 0), campo('Verso', 1)],
       tmpls: [{ name: 'Card 1', ord: 0, qfmt: '{{Frente}}', afmt: '{{FrontSide}}\n\n<hr id=answer>\n\n{{Verso}}', bqfmt: '', bafmt: '', did: null, bfont: '', bsize: 0 }] }),
-    [ID_LACUNA]: Object.assign({}, base, { id: ID_LACUNA, name: 'Estudo Concurso - Lacuna', type: 1, flds: [campo('Texto', 0), campo('Verso Extra', 1)],
+    [ID_LACUNA]: Object.assign({}, base, { id: ID_LACUNA, name: 'ViraCard - Lacuna', type: 1, flds: [campo('Texto', 0), campo('Verso Extra', 1)],
       tmpls: [{ name: 'Omissão', ord: 0, qfmt: '{{cloze:Texto}}', afmt: '{{cloze:Texto}}<br>\n{{Verso Extra}}', bqfmt: '', bafmt: '', did: null, bfont: '', bsize: 0 }] }),
   };
   const deck = (id, name) => ({ id, name, mod: seg, usn: -1, lrnToday: [0, 0], revToday: [0, 0], newToday: [0, 0], timeToday: [0, 0], collapsed: false, browserCollapsed: false, desc: '', dyn: 0, conf: 1, extendNew: 0, extendRev: 0 });

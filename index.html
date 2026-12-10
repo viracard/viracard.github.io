@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Estudo — Erros de concurso</title>
-<meta name="description" content="Registre as questões que você errou: a IA explica, você confere e o app cria flashcards para o Anki. Grátis.">
+<title>ViraCard — a questão que você errou vira flashcard</title>
+<meta name="description" content="ViraCard: cole a questão que você errou, a IA explica e cria flashcards para o Anki. Grátis, sem cadastro.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -12,11 +12,12 @@
 </head>
 <body>
 <header class="topo">
-  <div class="marca">Estudo <span>· erros de concurso</span></div>
+  <div class="marca">ViraCard <span>· a questão que você errou vira flashcard</span></div>
   <nav class="abas" role="tablist">
     <button data-aba="questao" class="ativa">Questão</button>
+    <button data-aba="erros">Meus erros</button>
     <button data-aba="painel">Painel <span id="contRev" class="bolinha" hidden></span></button>
-    <button data-aba="config">Configuração</button>
+    <button data-aba="config"><span class="longo">Configuração</span><span class="curto">Ajustes</span></button>
     <button data-aba="ajuda">Ajuda</button>
   </nav>
 </header>
@@ -24,17 +25,31 @@
 <main>
 <!-- ======================= QUESTÃO ======================= -->
 <section id="aba-questao" class="aba ativa">
-  <div id="avisoInicio" class="faixa info" hidden>
-    Primeira vez aqui? Escolha a IA na aba <a href="#" data-ir="config">Configuração</a> (leva 2 minutos, é grátis).
+  <div id="boasVindas" class="cartao boas-vindas" hidden>
+    <h2>Errou uma questão? Ela vira flashcard.</h2>
+    <div class="tres-passos">
+      <div><b>1</b><span><strong>Cole a questão</strong> que você errou (texto ou print) e o gabarito.</span></div>
+      <div><b>2</b><span><strong>A IA explica</strong> por que a certa está certa e qual detalhe a banca trocou.</span></div>
+      <div><b>3</b><span><strong>Vira flashcard</strong> no Anki, e o erro volta para revisão em 7, 21 e 60 dias.</span></div>
+    </div>
+    <p class="dica">Grátis, sem cadastro. Seus erros ficam no seu aparelho.</p>
+    <div class="linha-botoes quebra">
+      <button id="verExemplo" class="leve">Ver um exemplo pronto</button>
+      <button id="comecar" class="primario">Começar: escolher a IA (2 minutos)</button>
+    </div>
   </div>
+  <div id="avisoInicio" class="faixa info" hidden>
+    Para gerar com a IA, escolha uma na aba <a href="#" data-ir="config">Configuração</a> (leva 2 minutos, é grátis).
+  </div>
+  <div id="faixaBackup" class="faixa aviso" hidden></div>
   <div id="avisoIos" class="faixa aviso" hidden>
     <span><b>Usa iPhone?</b> Adicione este site à tela de início: toque em <b>Compartilhar</b> (o quadrado com a seta) › <b>Adicionar à Tela de Início</b> e abra sempre por lá.
     No navegador, o iPhone pode apagar os dados de sites que ficam uns 7 dias sem ser abertos, e seus erros sumiriam.</span>
     <button class="link" id="fecharIos">entendi</button>
   </div>
   <div class="modos">
-    <button id="modoQ" class="modo sel">● Registrar questão errada + criar flashcards da questão</button>
-    <button id="modoA" class="modo">○ Criar flashcards de um assunto</button>
+    <button id="modoQ" class="modo sel">●&nbsp; <span class="longo">Registrar questão errada + criar flashcards da questão</span><span class="curto">Questão errada</span></button>
+    <button id="modoA" class="modo">○&nbsp; <span class="longo">Criar flashcards de um assunto</span><span class="curto">Assunto</span></button>
   </div>
   <div id="faixaFila" class="faixa aviso" hidden></div>
 
@@ -106,6 +121,21 @@
       <button id="gravar" class="verde grande" disabled>Confirmar e gravar</button>
     </div>
   </div>
+</section>
+
+<!-- ======================= MEUS ERROS ======================= -->
+<section id="aba-erros" class="aba">
+  <div class="cartao">
+    <h2>Meus erros</h2>
+    <div class="filtros">
+      <input id="busca" type="search" placeholder="Buscar por assunto, enunciado, resposta, etiqueta…">
+      <select id="filtroDisc"><option value="">Todas as disciplinas</option></select>
+      <select id="filtroTipo"><option value="">Todos os tipos</option><option>Desconhecimento</option><option>Desatenção</option><option>Pegadinha da banca</option><option>Interpretação</option></select>
+    </div>
+    <div id="infoErros" class="dica"></div>
+  </div>
+  <div id="listaErros"></div>
+  <button id="maisErros" class="leve" hidden>Mostrar mais</button>
 </section>
 
 <!-- ======================= PAINEL ======================= -->
@@ -264,12 +294,16 @@
     <p><b>No computador:</b> os cards podem entrar direto no Anki aberto (veja a Configuração). <b>No celular:</b> os cards ficam numa fila; toque em <b>Baixar cards para o Anki</b> e abra o arquivo no AnkiDroid ou AnkiMobile.</p>
     <h3>Privacidade</h3>
     <p>Este site não tem servidor nem conta: tudo fica no seu navegador. O texto da questão vai só para a IA que você escolheu. Se limpar os dados do navegador, seus erros somem: baixe a cópia de segurança.</p>
+    <h3>Problemas e sugestões</h3>
+    <p>Achou um erro, algo ficou confuso ou tem uma ideia? <a id="linkContato2" href="#">Mande um e-mail</a> contando o que aconteceu (se puder, com um print da tela). Nunca mande sua chave da IA nem o token da planilha.</p>
     <h3>Instalar como app</h3>
     <p>No celular: menu do navegador › <b>Adicionar à tela inicial</b>. No computador (Chrome/Edge): ícone de instalar na barra de endereço.</p>
     <p><b>No iPhone isso é importante:</b> no Safari, toque em <b>Compartilhar › Adicionar à Tela de Início</b> e abra sempre pelo ícone. Aberto só no navegador, o iPhone pode apagar os dados de sites que ficam uns 7 dias sem uso. Pelo ícone, os dados ficam guardados. Mesmo assim, baixe a cópia de segurança de vez em quando (Configuração › Seus dados).</p>
   </div>
 </section>
 </main>
+
+<footer class="rodape">ViraCard · grátis, sem cadastro · <a id="linkContato" href="#">achou um problema ou tem uma ideia? fale comigo</a></footer>
 
 <div id="toast" class="toast" hidden></div>
 
@@ -280,6 +314,7 @@
 <script src="js/anki.js"></script>
 <script src="js/planilha.js"></script>
 <script src="js/painel.js"></script>
+<script src="js/erros.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

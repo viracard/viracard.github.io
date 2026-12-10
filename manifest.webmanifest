@@ -1,6 +1,6 @@
 {
-  "name": "Estudo — Erros de concurso",
-  "short_name": "Estudo",
+  "name": "ViraCard — questões que viram flashcards",
+  "short_name": "ViraCard",
   "description": "Registre as questões que errou: a IA explica e cria flashcards para o Anki.",
   "start_url": "./",
   "scope": "./",

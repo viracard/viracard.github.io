@@ -1,12 +1,12 @@
 'use strict';
 // ===== motores de IA (chamados direto do navegador, com a chave da própria pessoa) =====
 const MOTORES = {
-  gemini: { nome: 'Gemini, do Google', desc: 'recomendado: grátis, pesquisa na internet e lê prints', tipo: 'gemini', chaveUrl: 'https://aistudio.google.com/apikey',
-    passos: ['Clique em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">abrir o site do Google AI Studio</a> e entre com sua conta Google.',
-      'Clique em <b>Create API key</b> (Criar chave de API) e copie a chave.', 'Cole aqui embaixo e clique em <b>Testar</b>.'] },
-  groq: { nome: 'Groq', desc: 'grátis e muito rápido; limite por minuto', tipo: 'openai', url: 'https://api.groq.com/openai/v1', padrao: 'openai/gpt-oss-120b',
+  groq: { nome: 'Groq', desc: 'recomendado: grátis, rápido e com cota boa (para prints da questão, use o Gemini)', tipo: 'openai', url: 'https://api.groq.com/openai/v1', padrao: 'openai/gpt-oss-120b',
     passos: ['Abra <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> e entre (dá para usar a conta Google).',
       'Clique em <b>Create API Key</b> e copie a chave.', 'Cole aqui embaixo e clique em <b>Testar</b>.'] },
+  gemini: { nome: 'Gemini, do Google', desc: 'grátis e lê prints da questão, mas a cota grátis acaba rápido', tipo: 'gemini', chaveUrl: 'https://aistudio.google.com/apikey',
+    passos: ['Clique em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">abrir o site do Google AI Studio</a> e entre com sua conta Google.',
+      'Clique em <b>Create API key</b> (Criar chave de API) e copie a chave.', 'Cole aqui embaixo e clique em <b>Testar</b>.'] },
   openrouter: { nome: 'OpenRouter', desc: 'vários modelos, alguns grátis (terminam em ":free")', tipo: 'openai', url: 'https://openrouter.ai/api/v1', padrao: '',
     passos: ['Abra <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a> e crie uma conta.', 'Crie uma chave e copie.',
       'Cole aqui, clique em <b>Opções avançadas › listar modelos</b> e escolha um terminado em ":free".'] },
