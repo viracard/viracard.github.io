@@ -200,6 +200,12 @@ summary { cursor: pointer; color: var(--cinza); }
 
 /* ---- rodapé ---- */
 .rodape { text-align: center; color: var(--cinza); font-size: 13px; padding: 10px 16px 28px; }
+.linha-ia { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.motor-rapido { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.motor-rapido select { width: auto; padding: 4px 8px; font-size: 13px; margin-top: 0; }
+#avisoImgIA { margin-top: 8px; margin-bottom: 0; }
+.erro-cards-lista { margin: 8px 0; padding-left: 18px; font-size: 13px; }
+.erro-cards-lista li { margin: 4px 0; }
 .rodape a { color: var(--azul); }
 @media (max-width: 600px) {
   .abas button { padding-left: 7px; padding-right: 7px; font-size: 14px; }

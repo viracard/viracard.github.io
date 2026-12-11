@@ -64,6 +64,7 @@
           <button id="tirarImg" class="link" hidden>remover imagem</button>
         </div>
         <img id="imgPrev" alt="" hidden>
+        <div id="avisoImgIA" class="faixa aviso" hidden></div>
       </div>
       <div class="cartao">
         <h3><b class="num">2</b> <span id="tGab">Gabarito</span> <small id="dGab">e, se quiser, o comentário do professor</small></h3>
@@ -93,7 +94,10 @@
         <div class="linha-botoes"><button id="abrirSite" class="leve">Abrir o site de novo</button><button id="carregarSite" class="primario">Carregar resposta</button></div>
       </div>
       <div id="status" class="status"></div>
-      <div id="infoIA" class="dica"></div>
+      <div class="linha-ia">
+        <div id="infoIA" class="dica"></div>
+        <label id="wrapMotorRapido" class="motor-rapido" hidden>Trocar IA: <select id="motorRapido"></select></label>
+      </div>
     </div>
 
     <div class="col">
@@ -211,6 +215,9 @@
       </select></label>
       <p class="dica">O app copia o pedido e abre o site; você cola, envia, copia a resposta e volta. Funciona no celular também.</p>
     </div>
+    <label>Área / concurso que você estuda <small>(opcional — ajuda a IA a adaptar exemplos e foco)</small>
+      <input id="areaEstudo" placeholder="Ex.: Tribunais (TRT/TJ), Polícia Federal, Receita Federal, OAB, ENEM…">
+    </label>
   </div>
 
   <div class="cartao">

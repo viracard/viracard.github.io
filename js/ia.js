@@ -12,7 +12,7 @@ const MOTORES = {
       'Cole aqui, clique em <b>Opções avançadas › listar modelos</b> e escolha um terminado em ":free".'] },
   site: { nome: 'Sem chave: copiar e colar', desc: 'usa o site de uma IA que você já usa (ChatGPT, Gemini…); dá um pouco mais de trabalho', tipo: 'site' },
 };
-const MODELOS_GEMINI = ['gemini-4-hydrogen', 'gemini-flash-latest', 'gemini-3.5-flash-lite'];
+const MODELOS_GEMINI = ['gemini-flash-latest', 'gemini-3.5-flash-lite'];
 let REGRAS = '';
 async function carregarRegras() {
   if (REGRAS) return REGRAS;
@@ -22,14 +22,14 @@ async function carregarRegras() {
 }
 
 function montarPedido(ctx, paraSite) {
-  const c = config(); let p;
+  const c = config(); let p = c.area && c.area.trim() ? `ÁREA / CONCURSO DE FOCO DO ALUNO: ${c.area.trim()}\n\n` : '';
   if (ctx.modoAssunto) {
     const enun = ctx.enun || '(o assunto está na imagem anexada)';
     const dest = ctx.gab || '(nada específico: cubra os pontos que mais caem em prova)';
-    p = `MODO: FLASHCARDS DE UM ASSUNTO (não é uma questão errada).\n\nASSUNTO / TEXTO PARA ESTUDAR:\n${enun}\n\nO QUE DESTACAR:\n${dest}\n\nOBRIGATÓRIO: o campo "cards" deve trazer de 4 a 10 flashcards sobre esse assunto (nunca vazio). Em "linha", preencha disciplina, assunto e tag.`;
+    p += `MODO: FLASHCARDS DE UM ASSUNTO (não é uma questão errada).\n\nASSUNTO / TEXTO PARA ESTUDAR:\n${enun}\n\nO QUE DESTACAR:\n${dest}\n\nOBRIGATÓRIO: o campo "cards" deve trazer de 4 a 10 flashcards sobre esse assunto (nunca vazio). Em "linha", preencha disciplina, assunto e tag.`;
   } else {
     const gab = ctx.gab || '(não informado: marque a resposta como "(não confirmada)")';
-    p = `ENUNCIADO:\n${ctx.enun || '(o enunciado está na imagem anexada)'}\n\nGABARITO / RESPOSTA CORRETA:\n${gab}\n\nTipo de erro: ${ctx.tipo}\nConfiança: ${ctx.conf}\nBanca/fonte: ${ctx.banca || 'QConcursos'}`;
+    p += `ENUNCIADO:\n${ctx.enun || '(o enunciado está na imagem anexada)'}\n\nGABARITO / RESPOSTA CORRETA:\n${gab}\n\nTipo de erro: ${ctx.tipo}\nConfiança: ${ctx.conf}\nBanca/fonte: ${ctx.banca || 'QConcursos'}`;
   }
   p += '\n\nTAXONOMIA JÁ EXISTENTE (disciplina | assunto principal | tag). Se o tema for o mesmo, use EXATAMENTE estes textos; crie novo só se nenhum servir:\n' + textoTaxonomia();
   if (ctx.imagem) p += '\n\nHá uma IMAGEM da questão anexada (print do enunciado, figura ou tabela): leia-a com atenção.';
@@ -74,12 +74,13 @@ async function chamarGemini(c, pedido, img, aviso) {
   if (!p) throw new Error(`O Gemini não devolveu texto (motivo: ${res.candidates?.[0]?.finishReason || res.promptFeedback?.blockReason || '?'}).`);
   return { texto: p.map((x) => x.text || '').join(''), modelo: m };
 }
-async function chamarOpenAI(c, pedido, img, aviso) {
-  const mo = MOTORES[c.motor]; const chave = c.chaves[c.motor];
+async function chamarOpenAI(c, pedido, img, aviso, motorId) {
+  const id = motorId || c.motor;
+  const mo = MOTORES[id]; const chave = c.chaves[id];
   if (!chave) throw new Error(`Falta a chave do ${mo.nome} (aba Configuração).`);
-  let modelo = c.modelos[c.motor] || mo.padrao;
+  let modelo = c.modelos[id] || mo.padrao;
   if (!modelo) throw new Error(`Escolha o modelo do ${mo.nome} na Configuração (Opções avançadas › listar modelos).`);
-  if (c.pesquisa && c.motor === 'openrouter' && !/:online$/.test(modelo)) modelo += ':online';
+  if (c.pesquisa && id === 'openrouter' && !/:online$/.test(modelo)) modelo += ':online';
   const conteudo = img ? [{ type: 'text', text: pedido }, { type: 'image_url', image_url: { url: `data:${img.mime};base64,${img.base64}` } }] : pedido;
   const corpo = { model: modelo, temperature: 0.3, messages: [{ role: 'system', content: await carregarRegras() }, { role: 'user', content: conteudo }] };
   let r;
@@ -98,9 +99,10 @@ async function chamarOpenAI(c, pedido, img, aviso) {
   if (!txt) throw new Error(`O ${mo.nome} não devolveu texto.`);
   return { texto: String(txt), modelo };
 }
-async function chamarIA(pedido, img, aviso) {
+async function chamarIA(pedido, img, aviso, motorOverride) {
   const c = config();
-  const r = MOTORES[c.motor]?.tipo === 'gemini' ? await chamarGemini(c, pedido, img, aviso) : await chamarOpenAI(c, pedido, img, aviso);
+  const motor = motorOverride || c.motor;
+  const r = MOTORES[motor]?.tipo === 'gemini' ? await chamarGemini(c, pedido, img, aviso) : await chamarOpenAI(c, pedido, img, aviso, motor);
   const uso = Dados.ler('uso', {}); const h = hojeISO(); if (uso.dia !== h) { uso.dia = h; uso.n = 0; } uso.n++; Dados.gravar('uso', uso);
   return r;
 }

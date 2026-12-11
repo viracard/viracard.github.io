@@ -58,12 +58,30 @@ function lerImagem(arquivo) {
       st.imagem = { mime: 'image/jpeg', base64: url.split(',')[1] };
       $('#imgPrev').src = url; $('#imgPrev').hidden = false; $('#tirarImg').hidden = false;
       $('#imgInfo').textContent = `imagem anexada (${cv.width}×${cv.height})`;
+      atualizarAvisoImagem();
     };
     img.src = fr.result;
   };
   fr.readAsDataURL(arquivo);
 }
-function tirarImagem() { st.imagem = null; $('#imgPrev').hidden = true; $('#imgPrev').removeAttribute('src'); $('#tirarImg').hidden = true; $('#imgInfo').textContent = ''; $('#arqImg').value = ''; }
+function tirarImagem() { st.imagem = null; $('#imgPrev').hidden = true; $('#imgPrev').removeAttribute('src'); $('#tirarImg').hidden = true; $('#imgInfo').textContent = ''; $('#arqImg').value = ''; atualizarAvisoImagem(); }
+function atualizarAvisoImagem() {
+  const av = $('#avisoImgIA'); const c = config(); const m = MOTORES[c.motor];
+  if (!st.imagem || !m || m.tipo === 'gemini') { av.hidden = true; av.innerHTML = ''; return; }
+  if (c.motor === 'groq' && c.chaves.gemini) {
+    av.hidden = false;
+    av.innerHTML = '<span>Print anexado: o Groq padrão não lê imagens.</span> <button id="gerarComGemini" type="button" class="primario">Gerar com Gemini</button>';
+    $('#gerarComGemini').onclick = () => gerar('gemini');
+    return;
+  }
+  if (c.motor === 'groq') {
+    av.hidden = false;
+    av.innerHTML = '<span>Print anexado: o Groq padrão não lê imagens. Para ler prints, configure o <b>Gemini</b> (grátis) na <a href="#" data-ir="config">Configuração</a>.</span>';
+    av.querySelector('[data-ir="config"]')?.addEventListener('click', (e) => { e.preventDefault(); irPara('config'); });
+    return;
+  }
+  av.hidden = true; av.innerHTML = '';
+}
 $('#arqImg').addEventListener('change', (e) => lerImagem(e.target.files[0]));
 $('#tirarImg').addEventListener('click', tirarImagem);
 document.addEventListener('paste', (e) => {
@@ -83,10 +101,11 @@ function validar() {
   if (st.resultado && !st.gravado && !confirm('Já existe um resultado não gravado. Gerar de novo e substituir?')) return false;
   return true;
 }
-async function gerar() {
+async function gerar(motorOverride) {
   if (!validar()) return;
   const c = config(); const ctx = contexto();
-  if (MOTORES[c.motor].tipo === 'site') {
+  const motor = typeof motorOverride === 'string' && MOTORES[motorOverride] ? motorOverride : c.motor;
+  if (MOTORES[motor].tipo === 'site') {
     const pedido = (await carregarRegras()) + '\n\n---\n\n' + montarPedido(ctx, true);
     await copiar(pedido); $('#blocoSite').hidden = false; $('#respSite').value = '';
     window.open(c.site, '_blank', 'noopener');
@@ -97,16 +116,16 @@ async function gerar() {
   try {
     while (true) {
       tentativa++;
-      const r = await chamarIA(montarPedido(ctx, false), st.imagem, (m) => mostrarStatus(m + (tentativa > 1 ? ` (nova tentativa ${tentativa})` : ''), 'info'));
+      const r = await chamarIA(montarPedido(ctx, false), st.imagem, (m) => mostrarStatus(m + (tentativa > 1 ? ` (nova tentativa ${tentativa})` : ''), 'info'), motor);
       const an = analisarResposta(r.texto, tipoAtual());
       if (!an.problemas.length || tentativa >= 3 || !confirm(`A resposta da IA veio incompleta:\n\n- ${an.problemas.join('\n- ')}\n\nTentar de novo?`)) {
-        mostrarGerado(r.texto, { motor: c.motor, modelo: r.modelo }, an); break;
+        mostrarGerado(r.texto, { motor, modelo: r.modelo }, an); break;
       }
     }
   } catch (e) { mostrarStatus('Erro: ' + e.message, 'erro'); }
   finally { btn.disabled = false; mostrarInfoIA(); }
 }
-$('#gerar').addEventListener('click', gerar);
+$('#gerar').addEventListener('click', () => gerar());
 $('#carregarSite').addEventListener('click', () => {
   const t = $('#respSite').value.trim(); if (!t) { mostrarStatus('Cole a resposta da IA na caixa antes de carregar.', 'aviso'); return; }
   mostrarGerado(t, { motor: 'site', modelo: config().site }, analisarResposta(t, tipoAtual()));
@@ -232,7 +251,7 @@ async function baixarApkg() {
     mostrarStatus('Montando o arquivo do Anki…', 'info');
     const r = await gerarApkg(f, c.deck || 'Concursos');
     baixar(`viracard-cards-${hojeISO()}.apkg`, r.blob);
-    Dados.gravar('ultimoApkg', f); salvarFila([]); atualizarFila();
+    salvarFila([]); atualizarFila();
     mostrarStatus(`Arquivo com ${plural(f.length, 'card', 'cards')} baixado. Abra-o (no celular: toque na notificação do download e escolha o Anki; no computador: dois cliques). Os cards entram no baralho "${c.deck || 'Concursos'}".` + (r.avisos.length ? ' ' + r.avisos.join(' ') : ''), 'ok');
   } catch (e) { mostrarStatus('Não consegui montar o arquivo: ' + e.message, 'erro'); }
 }
@@ -262,7 +281,7 @@ function mostrarConfig() {
   } else {
     $('#resIA').textContent = ''; $('#resIA').style.color = '';
   }
-  $('#pesquisa').checked = !!c.pesquisa; $('#site').value = c.site;
+  $('#pesquisa').checked = !!c.pesquisa; $('#site').value = c.site; $('#areaEstudo').value = c.area || '';
   $$('input[name=anki]').forEach((r) => (r.checked = r.value === c.anki));
   $('#deck').value = c.deck; $('#cfgConnect').hidden = c.anki !== 'connect';
   const p = cfgPlanilha(); $('#usarPlanilha').checked = p.usar; $('#urlPlanilha').value = p.url;
@@ -304,6 +323,9 @@ $('#modelo').addEventListener('input', salvarModeloAtual);
 $('#modelo').addEventListener('change', salvarModeloAtual);
 $('#pesquisa').addEventListener('change', () => salvarCampo((c) => (c.pesquisa = $('#pesquisa').checked)));
 $('#site').addEventListener('change', () => salvarCampo((c) => (c.site = $('#site').value)));
+const salvarAreaAtual = () => salvarCampo((c) => (c.area = $('#areaEstudo').value.trim()));
+$('#areaEstudo').addEventListener('input', salvarAreaAtual);
+$('#areaEstudo').addEventListener('change', salvarAreaAtual);
 const salvarDeckAtual = () => salvarCampo((c) => (c.deck = $('#deck').value.trim() || 'Concursos'));
 $('#deck').addEventListener('input', salvarDeckAtual);
 $('#deck').addEventListener('change', salvarDeckAtual);
@@ -383,9 +405,22 @@ $$('[data-copiar]').forEach((b) => b.addEventListener('click', async () => { awa
 function mostrarInfoIA() {
   const c = config(); const m = MOTORES[c.motor]; const uso = Dados.ler('uso', {});
   $('#infoIA').textContent = !m ? '' : `IA: ${m.nome}` + (m.tipo !== 'site' ? ` · ${c.modelos[c.motor] || (c.motor === 'gemini' ? MODELOS_GEMINI[0] : m.padrao) || 'sem modelo'}` + (c.pesquisa ? ' · pesquisa ligada' : '') : '') + (uso.dia === hojeISO() ? ` · hoje: ${plural(uso.n, 'geração', 'gerações')}` : '');
+  const opcoes = Object.entries(MOTORES).filter(([id, x]) => id === c.motor || x.tipo === 'site' || !!c.chaves[id]);
+  const wrap = $('#wrapMotorRapido'); const sel = $('#motorRapido');
+  if (opcoes.length > 1) {
+    sel.innerHTML = opcoes.map(([id, x]) => `<option value="${id}" ${id === c.motor ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+    wrap.hidden = false;
+  } else {
+    wrap.hidden = true;
+  }
   $('#avisoInicio').hidden = !!c.motor || !$('#boasVindas').hidden;
   if (c.motor) $('#boasVindas').hidden = true;
+  atualizarAvisoImagem();
 }
+$('#motorRapido').addEventListener('change', () => {
+  const c = config(); c.motor = $('#motorRapido').value; salvarConfig(c); mostrarInfoIA();
+  if ($('#aba-config').classList.contains('ativa')) mostrarConfig();
+});
 
 // ---------- dados: exportar, cópia de segurança, importar ----------
 const COLUNAS = [['data', 'Data'], ['disciplina', 'Disciplina'], ['assunto', 'Assunto'], ['banca', 'Banca'], ['enunciado', 'Enunciado'], ['tipo_erro', 'Tipo de erro'],
@@ -464,15 +499,17 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   if (Dados.ler('config', null)) { Espelho.gravarConfig(c); }
   $('#boasVindas').hidden = !!c.motor || erros().length > 0;
   mostrarInfoIA(); atualizarFila(); atualizarContadorRev(); avisoBackup(); carregarRegras().catch(() => {});
-  restaurarConfigEspelho().then((restaurou) => {
-    if (!restaurou) {
+  restaurarConfigEspelho().then((res) => {
+    if (!res?.config && !res?.erros) {
       if (!Dados.ler('config', null)) try { Dados.gravar('config', config()); } catch {}
       return;
     }
     const c2 = config();
     $('#boasVindas').hidden = !!c2.motor || erros().length > 0;
-    mostrarInfoIA();
+    mostrarInfoIA(); atualizarContadorRev(); avisoBackup();
     if ($('#aba-config').classList.contains('ativa')) mostrarConfig();
+    if ($('#aba-erros').classList.contains('ativa')) mostrarErros();
+    if ($('#aba-painel').classList.contains('ativa') && !$('#dash').hidden) mostrarPainel();
   }).catch(() => {});
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
