@@ -186,8 +186,9 @@
     <div id="cfgChave">
       <ol class="passos" id="passosChave"></ol>
       <div class="linha-botoes">
-        <input id="chave" type="password" placeholder="Cole a chave aqui" autocomplete="off">
-        <button id="testarIA" class="leve">Testar</button>
+        <input id="chave" type="password" placeholder="Cole a chave aqui" autocomplete="off" spellcheck="false">
+        <button id="verChave" type="button" class="leve">Mostrar</button>
+        <button id="testarIA" type="button" class="leve">Testar</button>
       </div>
       <div id="resIA" class="dica"></div>
       <details>
@@ -237,8 +238,13 @@
     <details id="detPlanilha">
       <summary>Configurar a planilha</summary>
       <label class="check"><input type="checkbox" id="usarPlanilha"> Mandar cada erro gravado também para a minha planilha do Google</label>
-      <label>URL do App da Web (termina em /exec) <input id="urlPlanilha" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-      <label>Token (a "senha" da planilha) <input id="tokPlanilha" type="password" autocomplete="off"></label>
+      <label>URL do App da Web (termina em /exec) <input id="urlPlanilha" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
+      <label>Token (a "senha" da planilha)
+        <span class="linha-botoes">
+          <input id="tokPlanilha" type="password" autocomplete="off" spellcheck="false">
+          <button id="verTokPlanilha" type="button" class="leve">Mostrar</button>
+        </span>
+      </label>
       <div class="linha-botoes quebra">
         <button id="testarPlanilha" class="leve">Testar a planilha</button>
         <button id="trazerPlanilha" class="leve">Trazer da planilha os erros que não estão aqui</button>

@@ -39,6 +39,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 16px; }
 .rotulo { margin: 10px 0 6px; font-weight: 600; font-size: 14px; }
 label { display: block; margin: 8px 0; font-size: 13px; color: var(--cinza); }
 label input, label textarea, label select { margin-top: 3px; color: var(--texto); font-size: 15px; }
+label .linha-botoes { margin: 3px 0 0; }
+label .linha-botoes input { margin-top: 0; }
 label small { display: block; margin-top: 2px; }
 .grade2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .direita { margin-left: auto; }

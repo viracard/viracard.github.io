@@ -245,21 +245,28 @@ async function reenviarFila() {
 // ---------- configuração ----------
 function mostrarConfig() {
   const c = config();
-  $('#opMotor').innerHTML = Object.entries(MOTORES).map(([id, m]) =>
-    `<label class="opcao"><input type="radio" name="motor" value="${id}" ${c.motor === id ? 'checked' : ''}> <b>${m.nome}</b><small>${m.desc}</small></label>`).join('');
-  $$('input[name=motor]').forEach((r) => r.addEventListener('change', () => { const x = config(); x.motor = r.value; salvarConfig(x); mostrarConfig(); mostrarInfoIA(); }));
+  $('#opMotor').innerHTML = Object.entries(MOTORES).map(([id, m]) => {
+    const temChave = m.tipo !== 'site' && !!c.chaves[id];
+    return `<label class="opcao"><input type="radio" name="motor" value="${id}" ${c.motor === id ? 'checked' : ''}> <b>${m.nome}</b>${m.tipo !== 'site' ? ` <span class="existe badge-chave" ${temChave ? '' : 'hidden'}>(chave salva)</span>` : ''}<small>${m.desc}</small></label>`;
+  }).join('');
+  $$('input[name=motor]').forEach((r) => r.addEventListener('change', () => { const x = config(); x.motor = r.value; salvarConfig(x); garantirPersistencia(); mostrarConfig(); mostrarInfoIA(); }));
   const m = MOTORES[c.motor];
   $('#cfgChave').hidden = !m || m.tipo === 'site'; $('#cfgSite').hidden = !m || m.tipo !== 'site';
   if (m && m.tipo !== 'site') {
     $('#passosChave').innerHTML = m.passos.map((p) => `<li>${p}</li>`).join('');
+    $('#chave').type = 'password'; $('#verChave').textContent = 'Mostrar';
     $('#chave').value = c.chaves[c.motor] || ''; $('#modelo').value = c.modelos[c.motor] || '';
     $('#modelo').placeholder = c.motor === 'gemini' ? MODELOS_GEMINI[0] + ' (padrão)' : m.padrao ? m.padrao + ' (padrão)' : 'escolha um modelo';
+    $('#resIA').textContent = c.chaves[c.motor] ? '✓ Chave salva neste navegador.' : '';
+    $('#resIA').style.color = c.chaves[c.motor] ? 'var(--verde)' : '';
+  } else {
+    $('#resIA').textContent = ''; $('#resIA').style.color = '';
   }
-  $('#resIA').textContent = '';
   $('#pesquisa').checked = !!c.pesquisa; $('#site').value = c.site;
   $$('input[name=anki]').forEach((r) => (r.checked = r.value === c.anki));
   $('#deck').value = c.deck; $('#cfgConnect').hidden = c.anki !== 'connect';
-  const p = cfgPlanilha(); $('#usarPlanilha').checked = p.usar; $('#urlPlanilha').value = p.url; $('#tokPlanilha').value = p.token;
+  const p = cfgPlanilha(); $('#usarPlanilha').checked = p.usar; $('#urlPlanilha').value = p.url;
+  $('#tokPlanilha').type = 'password'; $('#verTokPlanilha').textContent = 'Mostrar'; $('#tokPlanilha').value = p.token;
   if (p.usar || p.url) $('#detPlanilha').open = true;
   const np = soNoAparelho().length; $('#reenviarPlanilha').hidden = !np || !p.url; $('#reenviarPlanilha').textContent = `Enviar à planilha ${np === 1 ? 'o erro que está' : 'os ' + np + ' erros que estão'} só neste aparelho`;
   // configuração completa do AnkiConnect (a padrão + este site liberado): a pessoa só apaga a caixa e cola
@@ -267,21 +274,51 @@ function mostrarConfig() {
   $('#corsLinha').textContent = JSON.stringify({ apiKey: null, apiLogPath: null, ignoreOriginList: [], webBindAddress: '127.0.0.1', webBindPort: 8765, webCorsOriginList: origens }, null, 4);
 }
 function salvarCampo(fn) { const c = config(); fn(c); salvarConfig(c); }
-$('#chave').addEventListener('change', () => salvarCampo((c) => (c.chaves[c.motor] = $('#chave').value.trim())));
-$('#modelo').addEventListener('change', () => salvarCampo((c) => (c.modelos[c.motor] = $('#modelo').value.trim())));
+function salvarChaveAtual() {
+  const c = config();
+  if (!c.motor || MOTORES[c.motor]?.tipo === 'site') return;
+  const v = $('#chave').value.trim();
+  if (v) c.chaves[c.motor] = v; else delete c.chaves[c.motor];
+  try {
+    salvarConfig(c); garantirPersistencia();
+    const badge = $(`input[name=motor][value="${c.motor}"]`)?.parentElement?.querySelector('.badge-chave');
+    if (badge) badge.hidden = !v;
+    $('#resIA').textContent = v ? '✓ Chave salva neste navegador.' : '';
+    $('#resIA').style.color = v ? 'var(--verde)' : '';
+  } catch (e) {
+    $('#resIA').textContent = '✗ Não consegui salvar neste navegador: ' + e.message;
+    $('#resIA').style.color = 'var(--vermelho)';
+  }
+}
+function alternarSenha(input, btn) {
+  const mostrar = input.type === 'password';
+  input.type = mostrar ? 'text' : 'password';
+  btn.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+}
+$('#verChave').addEventListener('click', () => alternarSenha($('#chave'), $('#verChave')));
+$('#verTokPlanilha').addEventListener('click', () => alternarSenha($('#tokPlanilha'), $('#verTokPlanilha')));
+$('#chave').addEventListener('input', salvarChaveAtual);
+$('#chave').addEventListener('change', salvarChaveAtual);
+const salvarModeloAtual = () => { const c = config(); if (!c.motor) return; c.modelos[c.motor] = $('#modelo').value.trim(); salvarConfig(c); };
+$('#modelo').addEventListener('input', salvarModeloAtual);
+$('#modelo').addEventListener('change', salvarModeloAtual);
 $('#pesquisa').addEventListener('change', () => salvarCampo((c) => (c.pesquisa = $('#pesquisa').checked)));
 $('#site').addEventListener('change', () => salvarCampo((c) => (c.site = $('#site').value)));
-$('#deck').addEventListener('change', () => salvarCampo((c) => (c.deck = $('#deck').value.trim() || 'Concursos')));
+const salvarDeckAtual = () => salvarCampo((c) => (c.deck = $('#deck').value.trim() || 'Concursos'));
+$('#deck').addEventListener('input', salvarDeckAtual);
+$('#deck').addEventListener('change', salvarDeckAtual);
 $$('input[name=anki]').forEach((r) => r.addEventListener('change', () => { salvarCampo((c) => (c.anki = r.value)); mostrarConfig(); atualizarFila(); }));
 $('#testarIA').addEventListener('click', async () => {
-  const c = config(); c.chaves[c.motor] = $('#chave').value.trim(); salvarConfig(c);
+  salvarChaveAtual();
+  const c = config();
   $('#resIA').textContent = 'Testando…'; $('#resIA').style.color = '';
-  try { await listarModelos(c.motor, c.chaves[c.motor]); $('#resIA').textContent = '✓ Chave funcionando. Pode ir para a aba Questão.'; $('#resIA').style.color = 'var(--verde)'; mostrarInfoIA(); }
+  try { await listarModelos(c.motor, c.chaves[c.motor]); $('#resIA').textContent = '✓ Chave funcionando e salva neste navegador. Pode ir para a aba Questão.'; $('#resIA').style.color = 'var(--verde)'; mostrarInfoIA(); }
   catch (e) { $('#resIA').textContent = '✗ A chave não funcionou. Confira se copiou inteira. (' + e.message.split('\n')[0] + ')'; $('#resIA').style.color = 'var(--vermelho)'; }
 });
 $('#listarModelos').addEventListener('click', async () => {
+  salvarChaveAtual();
   const c = config();
-  try { const l = await listarModelos(c.motor, $('#chave').value.trim()); $('#listaModelos').innerHTML = l.map((x) => `<option value="${esc(x)}">`).join(''); $('#resIA').textContent = `${l.length} modelos: clique no campo Modelo para escolher.`; $('#modelo').focus(); }
+  try { const l = await listarModelos(c.motor, c.chaves[c.motor] || $('#chave').value.trim()); $('#listaModelos').innerHTML = l.map((x) => `<option value="${esc(x)}">`).join(''); $('#resIA').textContent = `${l.length} modelos: clique no campo Modelo para escolher.`; $('#modelo').focus(); }
   catch (e) { $('#resIA').textContent = e.message; }
 });
 $('#testarAnki').addEventListener('click', async () => {
@@ -291,9 +328,19 @@ $('#testarAnki').addEventListener('click', async () => {
 });
 // planilha do Google (avançado)
 function resPlanilha(t, ok) { $('#resPlanilha').textContent = t; $('#resPlanilha').style.color = ok === true ? 'var(--verde)' : ok === false ? 'var(--vermelho)' : ''; }
+const salvarPlanilhaCampos = () => {
+  try {
+    const url = $('#urlPlanilha').value.trim(), token = $('#tokPlanilha').value.trim();
+    salvarCfgPlanilha({ url, token }); garantirPersistencia();
+    resPlanilha(url || token ? '✓ Salvo neste navegador.' : '', !!(url || token));
+  }
+  catch (e) { resPlanilha('✗ Não consegui salvar neste navegador: ' + e.message, false); }
+};
 $('#usarPlanilha').addEventListener('change', () => salvarCfgPlanilha({ usar: $('#usarPlanilha').checked }));
-$('#urlPlanilha').addEventListener('change', () => salvarCfgPlanilha({ url: $('#urlPlanilha').value.trim() }));
-$('#tokPlanilha').addEventListener('change', () => salvarCfgPlanilha({ token: $('#tokPlanilha').value.trim() }));
+$('#urlPlanilha').addEventListener('input', salvarPlanilhaCampos);
+$('#urlPlanilha').addEventListener('change', salvarPlanilhaCampos);
+$('#tokPlanilha').addEventListener('input', salvarPlanilhaCampos);
+$('#tokPlanilha').addEventListener('change', salvarPlanilhaCampos);
 $('#testarPlanilha').addEventListener('click', async () => {
   salvarCfgPlanilha({ url: $('#urlPlanilha').value.trim(), token: $('#tokPlanilha').value.trim() }); resPlanilha('Testando…');
   try { await chamarPlanilha({ ping: true }); resPlanilha('✓ Planilha conectada.' + (cfgPlanilha().usar ? ' Os próximos erros vão para ela também.' : ' Marque a caixinha acima para mandar os erros para ela.'), true); }
@@ -392,10 +439,10 @@ $('#impBackup').addEventListener('change', async (ev) => {
     $('#resDados').textContent = `${plural(novos.length, 'erro importado', 'erros importados')} (os repetidos foram ignorados).`; atualizarContadorRev();
   } catch (e) { $('#resDados').textContent = 'Não consegui importar: ' + e.message; }
 });
-$('#apagarTudo').addEventListener('click', () => {
+$('#apagarTudo').addEventListener('click', async () => {
   if (!confirm('Apagar TODOS os erros, revisões e a configuração deste navegador? Não dá para desfazer.')) return;
   if (prompt('Para confirmar, digite APAGAR') !== 'APAGAR') return;
-  Dados.apagarTudo(); location.reload();
+  await Dados.apagarTudo(); location.reload();
 });
 
 // ---------- painel: eventos ----------
@@ -410,10 +457,23 @@ $('#revPular').addEventListener('click', () => responderAtual(null));
 
 // ---------- início ----------
 window.addEventListener('beforeunload', (e) => { if (st.resultado && !st.gravado) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('pagehide', () => { if ($('#aba-config').classList.contains('ativa') && !$('#cfgChave').hidden) salvarChaveAtual(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && $('#aba-config').classList.contains('ativa') && !$('#cfgChave').hidden) salvarChaveAtual(); });
 (function iniciar() {
-  const c = config(); if (!Dados.ler('config', null)) salvarConfig(c);
+  const c = config();
+  if (Dados.ler('config', null)) { Espelho.gravarConfig(c); }
   $('#boasVindas').hidden = !!c.motor || erros().length > 0;
   mostrarInfoIA(); atualizarFila(); atualizarContadorRev(); avisoBackup(); carregarRegras().catch(() => {});
+  restaurarConfigEspelho().then((restaurou) => {
+    if (!restaurou) {
+      if (!Dados.ler('config', null)) try { Dados.gravar('config', config()); } catch {}
+      return;
+    }
+    const c2 = config();
+    $('#boasVindas').hidden = !!c2.motor || erros().length > 0;
+    mostrarInfoIA();
+    if ($('#aba-config').classList.contains('ativa')) mostrarConfig();
+  }).catch(() => {});
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 let tRedim; window.addEventListener('resize', () => { clearTimeout(tRedim); tRedim = setTimeout(() => { if ($('#aba-painel').classList.contains('ativa') && !$('#dash').hidden) mostrarPainel(); }, 200); });

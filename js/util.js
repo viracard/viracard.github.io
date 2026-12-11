@@ -6,6 +6,54 @@ const VERSAO = 'web-1.1';
 // contato para os usuários mandarem problemas e sugestões
 const CONTATO = 'rangelcorreiaconcursos@gmail.com';
 
+// ---- espelho em IndexedDB (garante que chaves e configuração não sumam se o localStorage falhar ou for limpo parcialmente) ----
+const Espelho = {
+  _abrir() {
+    return new Promise((res, rej) => {
+      if (typeof indexedDB === 'undefined') return res(null);
+      const req = indexedDB.open('viracard-db', 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('kv')) req.result.createObjectStore('kv'); };
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    });
+  },
+  async lerConfig() {
+    try {
+      const db = await this._abrir(); if (!db) return null;
+      return await new Promise((res) => {
+        const tx = db.transaction('kv', 'readonly');
+        const r = tx.objectStore('kv').get('config');
+        r.onsuccess = () => res(r.result && typeof r.result === 'object' ? r.result : null);
+        r.onerror = () => res(null);
+        tx.oncomplete = () => db.close();
+      });
+    } catch { return null; }
+  },
+  async gravarConfig(c) {
+    try {
+      const db = await this._abrir(); if (!db) return;
+      await new Promise((res) => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(c, 'config');
+        tx.oncomplete = () => { db.close(); res(); };
+        tx.onerror = () => { db.close(); res(); };
+      });
+    } catch {}
+  },
+  async apagar() {
+    try {
+      const db = await this._abrir(); if (!db) return;
+      await new Promise((res) => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').clear();
+        tx.oncomplete = () => { db.close(); res(); };
+        tx.onerror = () => { db.close(); res(); };
+      });
+    } catch {}
+  },
+};
+function garantirPersistencia() { try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
+
 // ---- armazenamento (localStorage, tudo com prefixo ee.) ----
 const Dados = {
   ler(k, padrao) { try { const v = localStorage.getItem('ee.' + k); return v ? JSON.parse(v) : padrao; } catch { return padrao; } },
@@ -13,14 +61,51 @@ const Dados = {
     try { localStorage.setItem('ee.' + k, JSON.stringify(v)); }
     catch (e) { throw new Error('O navegador não deixou guardar (memória cheia?). Baixe a cópia de segurança na Configuração. ' + e.message); }
   },
-  apagarTudo() { Object.keys(localStorage).filter((k) => k.startsWith('ee.')).forEach((k) => localStorage.removeItem(k)); },
+  apagarTudo() {
+    Object.keys(localStorage).filter((k) => k.startsWith('ee.')).forEach((k) => localStorage.removeItem(k));
+    return Espelho.apagar();
+  },
 };
 function config() {
-  const c = Object.assign({ motor: '', chaves: {}, modelos: {}, pesquisa: true, site: 'https://gemini.google.com/app', anki: '', deck: 'Concursos', idiomaAnki: '' }, Dados.ler('config', {}));
+  const lido = Dados.ler('config', {});
+  const c = Object.assign({ motor: '', chaves: {}, modelos: {}, pesquisa: true, site: 'https://gemini.google.com/app', anki: '', deck: 'Concursos', idiomaAnki: '' }, lido && typeof lido === 'object' ? lido : {});
+  c.chaves = Object.assign({}, c.chaves && typeof c.chaves === 'object' ? c.chaves : {});
+  c.modelos = Object.assign({}, c.modelos && typeof c.modelos === 'object' ? c.modelos : {});
+  if (c.planilha && typeof c.planilha === 'object') c.planilha = Object.assign({}, c.planilha);
   if (!c.anki) c.anki = ehCelular() ? 'arquivo' : 'connect';
   return c;
 }
-function salvarConfig(c) { Dados.gravar('config', c); }
+function salvarConfig(c) {
+  let err = null;
+  try { Dados.gravar('config', c); } catch (e) { err = e; }
+  Espelho.gravarConfig(c);
+  if (err) throw err;
+}
+async function restaurarConfigEspelho() {
+  const esp = await Espelho.lerConfig();
+  if (!esp) return false;
+  const atual = Dados.ler('config', null);
+  const c = config();
+  let mudou = false;
+  if (!atual) {
+    Object.assign(c, esp);
+    c.chaves = Object.assign({}, esp.chaves || {});
+    c.modelos = Object.assign({}, esp.modelos || {});
+    if (esp.planilha) c.planilha = Object.assign({}, esp.planilha);
+    mudou = true;
+  } else {
+    if (!c.motor && esp.motor) { c.motor = esp.motor; mudou = true; }
+    for (const [k, v] of Object.entries(esp.chaves || {})) if (v && !c.chaves[k]) { c.chaves[k] = v; mudou = true; }
+    for (const [k, v] of Object.entries(esp.modelos || {})) if (v && !c.modelos[k]) { c.modelos[k] = v; mudou = true; }
+    if (esp.planilha) {
+      c.planilha = Object.assign({}, c.planilha || {});
+      for (const k of ['url', 'token']) if (esp.planilha[k] && !c.planilha[k]) { c.planilha[k] = esp.planilha[k]; mudou = true; }
+      if (esp.planilha.usar && !c.planilha.usar && c.planilha.url && c.planilha.token) { c.planilha.usar = true; mudou = true; }
+    }
+  }
+  if (mudou) { try { Dados.gravar('config', c); } catch {} }
+  return mudou;
+}
 const erros = () => Dados.ler('erros', []);
 const salvarErros = (l) => Dados.gravar('erros', l);
 const fila = () => Dados.ler('fila', []);            // cards ainda não entregues ao Anki
